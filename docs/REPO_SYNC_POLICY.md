@@ -4,6 +4,17 @@
 
 本專案可能同時存在公司 repo 與個人備援 repo。兩邊同步不是永遠盲目相同，而是依 commit 影響範圍標記同步目的地。
 
+## 主要紀錄來源
+
+公司 repo `ClickForce-RD/MDreportPlatform` 是本專案唯一 canonical source of truth。
+
+原則：
+- 所有產品程式碼、資料契約、測試、共用文件、部署可重建設定，都必須先進公司 repo。
+- 本機主機與雲端主機都是部署環境，不是主要歷史來源；兩邊應從公司 repo `git pull --ff-only` 更新。
+- 個人 repo 只作個人備援或個人工具用途，不作正式同步判定來源。
+- 若個人 repo 因安全審查或同步風險被跳過，commit message 必須用 trailer 註記原因。
+- 環境差異放在 env/config/service unit，不用讓兩邊程式碼各自長出分支。
+
 ## 同步範圍
 
 ### both
@@ -42,6 +53,14 @@ Sync-Scope: both | company-only | personal-only
 Sync-Reason: <簡短原因>
 Company-Repo: pushed | skipped
 Personal-Repo: pushed | skipped
+Canonical-Repo: ClickForce-RD/MDreportPlatform
+```
+
+若 commit 會影響部署環境，另加：
+
+```text
+Host-Deploy: pending | deployed | skipped
+Cloud-Deploy: pending | deployed | skipped
 ```
 
 ## 當前例外紀錄
