@@ -10,10 +10,31 @@
 
 原則：
 - 所有產品程式碼、資料契約、測試、共用文件、部署可重建設定，都必須先進公司 repo。
-- 本機主機與雲端主機都是部署環境，不是主要歷史來源；兩邊應從公司 repo `git pull --ff-only` 更新。
+- Mac mini 是測試機，雲端是正式機；兩邊都是部署環境，不是主要歷史來源。
+- 測試機與正式機應從公司 repo `git pull --ff-only` 更新，差異只能來自 env/config/service unit。
 - 個人 repo 只作個人備援或個人工具用途，不作正式同步判定來源。
 - 若個人 repo 因安全審查或同步風險被跳過，commit message 必須用 trailer 註記原因。
 - 環境差異放在 env/config/service unit，不用讓兩邊程式碼各自長出分支。
+
+## 環境推進流程
+
+目前環境定義：
+- `dev branch`：開發分支，例如 `codex/<task>` 或 `feature/<task>`。
+- `test`：Mac mini，供 Matt 驗證與公司內部測試。
+- `prod`：雲端正式機，供公司同事穩定使用。
+
+標準流程：
+1. 在 `dev branch` 開發與 commit。
+2. 推到公司 repo 的同名 branch。
+3. Mac mini 測試機 checkout 指定 branch 或 commit SHA 驗收。
+4. 驗收通過後 merge 到 `main`。
+5. 雲端正式機只部署 `main` 或已標記的 production tag。
+6. 正式機部署的 commit SHA 必須可追溯到測試機驗收過的 commit。
+
+禁止事項：
+- 正式機不得直接部署未驗收的開發分支。
+- 測試機修好的內容不得只留在測試機本地，必須回到公司 repo。
+- 不用靠手動複製檔案同步測試機與正式機；例外時必須在 commit 或 handoff 註明。
 
 ## 同步範圍
 
@@ -59,8 +80,8 @@ Canonical-Repo: ClickForce-RD/MDreportPlatform
 若 commit 會影響部署環境，另加：
 
 ```text
-Host-Deploy: pending | deployed | skipped
-Cloud-Deploy: pending | deployed | skipped
+Test-Deploy: pending | deployed | skipped
+Prod-Deploy: pending | deployed | skipped
 ```
 
 ## 當前例外紀錄
