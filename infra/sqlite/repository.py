@@ -629,6 +629,24 @@ class SQLiteRepository:
         return list(self.canonical_columns)
 
     def canonical_token(self, conn: sqlite3.Connection, workflow: str) -> str:
+        if workflow == "ssp":
+            self._ensure_ssp_raw_table(conn)
+            row = conn.execute(
+                """
+                SELECT
+                  COUNT(1),
+                  MIN(date),
+                  MAX(date),
+                  MAX(updated_at),
+                  COALESCE(SUM(request), 0.0),
+                  COALESCE(SUM(impression), 0.0),
+                  COALESCE(SUM(clicks), 0.0),
+                  COALESCE(SUM(revenue), 0.0),
+                  COALESCE(SUM(dsp_amount), 0.0)
+                FROM ssp_raw
+                """
+            ).fetchone()
+            return self._hash_payload({"workflow": workflow, "summary": list(row or [])})
         rows = self._read_workflow_snapshot(conn, workflow)
         return self._hash_payload(rows)
 
@@ -962,34 +980,81 @@ class SQLiteRepository:
             conn.commit()
             return changed
 
+    def _insert_ssp_raw_row(self, conn: sqlite3.Connection, *, row_order: int, row: dict, now: str) -> None:
+        values = [row.get(col, "") for col in SSP_RAW_COLUMNS]
+        normalized: list[object] = []
+        for col, value in zip(SSP_RAW_COLUMNS, values):
+            if col in {"hour", "placement_id", "supplier_id", "site_id"}:
+                try:
+                    normalized.append(int(value or 0))
+                except Exception:
+                    normalized.append(0)
+            elif col in {"request", "impression", "clicks", "revenue", "dsp_amount"}:
+                try:
+                    normalized.append(float(value or 0.0))
+                except Exception:
+                    normalized.append(0.0)
+            else:
+                normalized.append(str(value or ""))
+        columns_sql = ", ".join(["row_order", *SSP_RAW_COLUMNS, "updated_at"])
+        placeholders = ", ".join("?" for _ in range(len(SSP_RAW_COLUMNS) + 2))
+        conn.execute(
+            f"INSERT INTO ssp_raw({columns_sql}) VALUES ({placeholders})",
+            (row_order, *normalized, now),
+        )
+
     def save_ssp_raw_rows(self, conn: sqlite3.Connection, rows: list[dict]) -> int:
         self._ensure_ssp_raw_table(conn)
         conn.execute("DELETE FROM ssp_raw")
         now = _now()
         for idx, row in enumerate(rows):
-            values = [row.get(col, "") for col in SSP_RAW_COLUMNS]
-            normalized: list[object] = []
-            for col, value in zip(SSP_RAW_COLUMNS, values):
-                if col in {"hour", "placement_id", "supplier_id", "site_id"}:
-                    try:
-                        normalized.append(int(value or 0))
-                    except Exception:
-                        normalized.append(0)
-                elif col in {"request", "impression", "clicks", "revenue", "dsp_amount"}:
-                    try:
-                        normalized.append(float(value or 0.0))
-                    except Exception:
-                        normalized.append(0.0)
-                else:
-                    normalized.append(str(value or ""))
-            columns_sql = ", ".join(["row_order", *SSP_RAW_COLUMNS, "updated_at"])
-            placeholders = ", ".join("?" for _ in range(len(SSP_RAW_COLUMNS) + 2))
-            conn.execute(
-                f"INSERT INTO ssp_raw({columns_sql}) VALUES ({placeholders})",
-                (idx, *normalized, now),
-            )
+            self._insert_ssp_raw_row(conn, row_order=idx, row=row, now=now)
         self._save_ssp_raw_performance_facts(conn, rows, now)
         return len(rows)
+
+    def replace_ssp_raw_rows_for_days_in_tx(
+        self,
+        conn: sqlite3.Connection,
+        rows: list[dict],
+        *,
+        replace_days: set[str],
+    ) -> dict[str, int]:
+        self._ensure_ssp_raw_table(conn)
+        clean_days = sorted(str(day or "").strip() for day in replace_days if str(day or "").strip())
+        if not clean_days:
+            raise ValueError("replace_days must not be empty")
+        placeholders = ", ".join("?" for _ in clean_days)
+        deleted = conn.execute(f"DELETE FROM ssp_raw WHERE date IN ({placeholders})", tuple(clean_days)).rowcount
+        base_row = conn.execute("SELECT COALESCE(MAX(row_order), -1) + 1 FROM ssp_raw").fetchone()
+        base_order = int((base_row or [0])[0] or 0)
+        now = _now()
+        sorted_rows = sorted(
+            rows,
+            key=lambda row: (
+                str(row.get("date") or row.get("ts") or ""),
+                str(row.get("ts") or ""),
+                str(row.get("supplier_name") or ""),
+                str(row.get("site_name") or ""),
+                str(row.get("placement_name") or ""),
+                int(row.get("row_order") or 0),
+            ),
+        )
+        for idx, row in enumerate(sorted_rows):
+            self._insert_ssp_raw_row(conn, row_order=base_order + idx, row=row, now=now)
+        self._save_ssp_raw_performance_facts(
+            conn,
+            sorted_rows,
+            now,
+            padding_scope="including_padding",
+            pb=0,
+            replace_days=set(clean_days),
+        )
+        total_row = conn.execute("SELECT COUNT(1) FROM ssp_raw").fetchone()
+        return {
+            "deleted_row_count": int(deleted or 0),
+            "inserted_row_count": len(sorted_rows),
+            "total_row_count": int((total_row or [0])[0] or 0),
+        }
 
     def replace_ssp_raw_rows(self, rows: list[dict]) -> int:
         with self.connect() as conn:

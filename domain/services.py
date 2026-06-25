@@ -2448,21 +2448,12 @@ class CanonicalService:
 
         with self.repo.connect() as conn:
             self.repo.resolve_trace_binding(conn, "ssp", template_version, rule_version)
-            existing_rows = self.repo.read_ssp_raw_rows_in_tx(conn)
             requested_days = _inclusive_day_texts(start_day, end_day)
-            preserved_rows = [row for row in existing_rows if _ssp_raw_day_text(row) not in requested_days]
-            merged_rows = [*preserved_rows, *rows]
-            merged_rows.sort(
-                key=lambda row: (
-                    _ssp_raw_day_text(row),
-                    str(row.get("ts") or ""),
-                    str(row.get("supplier_name") or ""),
-                    str(row.get("site_name") or ""),
-                    str(row.get("placement_name") or ""),
-                    int(row.get("row_order") or 0),
-                )
+            raw_replace_result = self.repo.replace_ssp_raw_rows_for_days_in_tx(
+                conn,
+                rows,
+                replace_days=requested_days,
             )
-            changed = self.repo.save_ssp_raw_rows(conn, merged_rows)
             excluded_changed = self.repo.save_ssp_placement_performance_facts(
                 conn,
                 excluded_rows,
@@ -2476,9 +2467,11 @@ class CanonicalService:
                 "start_day": start_day,
                 "end_day": end_day,
                 "row_count": len(rows),
-                "total_row_count": changed,
+                "total_row_count": int(raw_replace_result["total_row_count"]),
                 "fetched_row_count": len(rows),
-                "retained_row_count": len(preserved_rows),
+                "retained_row_count": int(raw_replace_result["total_row_count"]) - len(rows),
+                "deleted_row_count": int(raw_replace_result["deleted_row_count"]),
+                "inserted_row_count": int(raw_replace_result["inserted_row_count"]),
                 "replaced_day_count": len(requested_days),
                 "records_total": int(bundle.get("records_total") or 0),
                 "excluded_padding_row_count": len(excluded_rows),
@@ -2517,28 +2510,7 @@ class CanonicalService:
             "status": "ok",
             "workflow": "ssp",
             "run_id": run_id,
-            "start_day": start_day,
-            "end_day": end_day,
-            "row_count": len(rows),
-            "total_row_count": changed,
-            "fetched_row_count": len(rows),
-            "retained_row_count": len(preserved_rows),
-            "replaced_day_count": len(requested_days),
-            "records_total": int(bundle.get("records_total") or 0),
-            "excluded_padding_row_count": excluded_changed,
-            "excluded_padding_records_total": int(excluded_bundle.get("records_total") or 0),
-            "report_id": int(bundle.get("report_id") or 0),
-            "report_ids": list(bundle.get("report_ids") or []),
-            "excluded_padding_report_id": int(excluded_bundle.get("report_id") or 0),
-            "excluded_padding_report_ids": list(excluded_bundle.get("report_ids") or []),
-            "daily": list(bundle.get("daily") or []),
-            "excluded_padding_daily": list(excluded_bundle.get("daily") or []),
-            "chunk_mode": str(bundle.get("chunk_mode") or "single"),
-            "chunk_days": int(bundle.get("chunk_days") or 1),
-            "service_id": int(auth.get("service_id") or 0),
-            "login_user_id": login_user_id,
-            "login_email": login_email,
-            "source_name": settings.source_name,
+            **detail,
             "sum_row": bundle.get("sum_row") if isinstance(bundle.get("sum_row"), dict) else {},
         }
 

@@ -775,7 +775,15 @@ class UiShellTests(unittest.TestCase):
                 },
             )
 
-            with patch("domain.services.resolve_ssp_api_settings") as mock_settings, patch("domain.services.SspApiClient") as mock_client:
+            with (
+                patch("domain.services.resolve_ssp_api_settings") as mock_settings,
+                patch("domain.services.SspApiClient") as mock_client,
+                patch.object(
+                    SQLiteRepository,
+                    "read_ssp_raw_rows_in_tx",
+                    side_effect=AssertionError("fetch_ssp_api must not read all SSP raw rows"),
+                ),
+            ):
                 mock_settings.return_value = SspApiSettings(email="matt@clickforce.com.tw", password="24450379")
                 mock_client.return_value.fetch_report_bundle_with_padding.side_effect = [
                     self._mock_ssp_fetch_bundle(),
