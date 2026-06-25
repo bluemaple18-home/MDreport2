@@ -1,0 +1,14 @@
+[Unit]
+Description=MDreport Daily Fetch Harness
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+Type=oneshot
+User=__MDREPORT_USER__
+Group=__MDREPORT_GROUP__
+WorkingDirectory=__MDREPORT_ROOT__
+Environment=PYTHONUNBUFFERED=1
+Environment=MDREPORT_API_CONFIG_PATH=__MDREPORT_API_CONFIG_PATH__
+Environment=MDREP_DAILY_FETCH_ENV=prod
+ExecStart=/bin/bash __MDREPORT_ROOT__/scripts/fetch_previous_day.sh

@@ -1,0 +1,9 @@
+[Unit]
+Description=Run MDreport daily fetch harness
+
+[Timer]
+OnCalendar=*-*-* 00:30:00
+Unit=mdreport-daily-fetch.service
+
+[Install]
+WantedBy=timers.target
