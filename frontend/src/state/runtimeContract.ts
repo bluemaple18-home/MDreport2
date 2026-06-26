@@ -128,7 +128,7 @@ export function shouldRefreshFrameForRoute(route: Pick<RouteState, "mainTab">): 
 }
 
 export function shouldBootstrapFrameForRoute(route: Pick<RouteState, "mainTab">): boolean {
-  return !shouldRefreshFrameForRoute(route);
+  return route.mainTab !== "ssp_media_demand" && !shouldRefreshFrameForRoute(route);
 }
 
 export function resolveTab4DeliveryReadiness(
