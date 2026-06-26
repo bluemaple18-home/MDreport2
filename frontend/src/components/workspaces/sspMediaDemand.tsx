@@ -2,7 +2,6 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { fetchSspMediaDemand } from "../../api/runtimeApi";
 import type { RuntimeContext, Workflow, SspMediaDemandConfig, SspMediaDemandSlot, SspMediaDemandView } from "../../types";
 import { ActionButton, DataStateBlock, Field, Panel } from "../ui";
-import type { RowData } from "./shared";
 import { formatAmount, formatNumber, formatPercent } from "../../utils/format";
 import {
   DEMAND_METRIC_MODES,
@@ -13,9 +12,7 @@ import {
 } from "./sspMediaDemandRules";
 
 type SspMediaDemandWorkspaceProps = {
-  rows: RowData[];
   workflow: Workflow;
-  busy: boolean;
   periodWeekStart: string;
   periodWeekEnd: string;
   runtimeContext: RuntimeContext;
@@ -169,9 +166,7 @@ function stripDraft(slot: LocalSlot): SspMediaDemandSlot {
 }
 
 export function SspMediaDemandWorkspace({
-  rows,
   workflow,
-  busy,
   periodWeekStart,
   periodWeekEnd,
   runtimeContext,
@@ -500,10 +495,13 @@ export function SspMediaDemandWorkspace({
 
   return (
     <Panel title={`${workflow.toUpperCase()} 媒體要量 Workspace`} subtitle="固定版位槽位走 DB，日表直接由 ssp_raw 聚合計算。" full>
-      <DataStateBlock loading={busy || viewLoading} error={viewError} empty={!busy && !viewLoading && !viewError && rows.length === 0} />
+      <DataStateBlock
+        loading={viewLoading}
+        error={viewError}
+        empty={!viewLoading && !viewError && !!viewData && (viewData.rows || []).length === 0}
+      />
 
-      {!busy ? (
-        <div className="ssp-media-demand" data-testid="ssp-media-workbench">
+      <div className="ssp-media-demand" data-testid="ssp-media-workbench">
           <Panel title="控制列" subtitle="與成效救火同層切換，媒體要量內再分五個子頁籤。">
             <div className="tab-row" data-testid="ssp-media-category-tabs">
               {categories.map((category) => (
@@ -860,8 +858,7 @@ export function SspMediaDemandWorkspace({
               </>
             ) : null}
           </Panel>
-        </div>
-      ) : null}
+      </div>
     </Panel>
   );
 }

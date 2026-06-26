@@ -114,7 +114,6 @@ const MAIN_TAB_PERIOD_PRESET_OVERRIDES: Partial<Record<MainTab, PeriodPreset>> =
 const PERIOD_AWARE_FRAME_TABS: ReadonlySet<MainTab> = new Set([
   "dsp_tab4",
   "ssp_anomaly",
-  "ssp_media_demand",
   "ssp_ad_group",
   "monthly_p4",
   "monthly_charts",

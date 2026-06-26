@@ -291,7 +291,7 @@ test("main tab period policy keeps non-overridden SSP tabs unchanged", () => {
 
 test("route frame refresh policy is centralized by main tab", () => {
   assert.equal(runtime.shouldRefreshFrameForRoute({ mainTab: "ssp_anomaly" }), true);
-  assert.equal(runtime.shouldRefreshFrameForRoute({ mainTab: "ssp_media_demand" }), true);
+  assert.equal(runtime.shouldRefreshFrameForRoute({ mainTab: "ssp_media_demand" }), false);
   assert.equal(runtime.shouldRefreshFrameForRoute({ mainTab: "ssp_ad_group" }), true);
   assert.equal(runtime.shouldRefreshFrameForRoute({ mainTab: "dsp_tab4" }), true);
   assert.equal(runtime.shouldRefreshFrameForRoute({ mainTab: "dsp_tab3" }), false);

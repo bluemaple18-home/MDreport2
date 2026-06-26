@@ -203,9 +203,7 @@ export function MainWorkspaceRenderer(props: MainWorkspaceRendererProps) {
         ) : null}
         {showSspMediaDemandWorkspace ? (
           <SspMediaDemandWorkspace
-            rows={data.allRows}
             workflow={route.workflow}
-            busy={data.busy}
             periodWeekStart={data.periodWeekStart}
             periodWeekEnd={data.periodWeekEnd}
             runtimeContext={data.runtimeContext}
