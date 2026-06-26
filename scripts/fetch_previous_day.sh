@@ -133,11 +133,18 @@ STATUS=0
   fi
 
   if [ "${STATUS}" -eq 0 ]; then
-    sandbox_args=()
-    for sandbox_id in ${MDREP_FRONTEND_SYNC_SANDBOXES:-matt WEN Charlotte Nathan}; do
-      sandbox_args+=(--sandbox "${sandbox_id}")
-    done
-    "${PYTHON_CMD[@]}" "${ROOT_DIR}/scripts/sync_frontend_runtime_db.py" --root "${ROOT_DIR}" "${sandbox_args[@]}"
+    case "${MDREP_FRONTEND_SYNC_ENABLED:-1}" in
+      0|false|False|FALSE|no|No|NO|off|Off|OFF|disabled|Disabled|DISABLED)
+        echo "略過前台 test/sandbox DB 同步：MDREP_FRONTEND_SYNC_ENABLED=${MDREP_FRONTEND_SYNC_ENABLED}"
+        ;;
+      *)
+        sandbox_args=()
+        for sandbox_id in ${MDREP_FRONTEND_SYNC_SANDBOXES:-matt WEN Charlotte Nathan}; do
+          sandbox_args+=(--sandbox "${sandbox_id}")
+        done
+        "${PYTHON_CMD[@]}" "${ROOT_DIR}/scripts/sync_frontend_runtime_db.py" --root "${ROOT_DIR}" "${sandbox_args[@]}"
+        ;;
+    esac
   else
     echo "有抓取任務失敗，略過前台 DB 同步。"
   fi

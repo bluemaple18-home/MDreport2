@@ -11,4 +11,5 @@ WorkingDirectory=__MDREPORT_ROOT__
 Environment=PYTHONUNBUFFERED=1
 Environment=MDREPORT_API_CONFIG_PATH=__MDREPORT_API_CONFIG_PATH__
 Environment=MDREP_DAILY_FETCH_ENV=prod
+Environment=MDREP_FRONTEND_SYNC_ENABLED=0
 ExecStart=/bin/bash __MDREPORT_ROOT__/scripts/fetch_previous_day.sh

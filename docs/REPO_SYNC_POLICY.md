@@ -36,6 +36,11 @@
 - 測試機修好的內容不得只留在測試機本地，必須回到公司 repo。
 - 不用靠手動複製檔案同步測試機與正式機；例外時必須在 commit 或 handoff 註明。
 
+正式機資料規則：
+- 雲端正式機只維護 `data/mdrep.sqlite` 作為 prod runtime DB。
+- 雲端正式機不建立 `data_test` 或多個 `data_sandbox/<user>` DB 副本。
+- 每日抓數排程在雲端正式機應設定 `MDREP_FRONTEND_SYNC_ENABLED=0`，避免把 prod DB 複製成多份吃滿磁碟。
+
 ## 同步範圍
 
 ### both
