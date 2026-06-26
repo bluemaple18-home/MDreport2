@@ -21,6 +21,7 @@ function loadRestorePersistedState(): {
     current: { preset: string; weekStart: string; weekEnd: string; label: string },
   ) => { preset: string; weekStart: string; weekEnd: string; label: string };
   shouldRefreshFrameForRoute: (route: { mainTab: string }) => boolean;
+  shouldBootstrapFrameForRoute: (route: { mainTab: string }) => boolean;
   resolveTab4DeliveryReadiness: (
     delivery: {
       ready?: boolean;
@@ -78,12 +79,14 @@ function loadRestorePersistedState(): {
   const updatePeriodPreset = runtime.exports.updatePeriodPreset;
   const resolvePeriodForMainTab = runtime.exports.resolvePeriodForMainTab;
   const shouldRefreshFrameForRoute = runtime.exports.shouldRefreshFrameForRoute;
+  const shouldBootstrapFrameForRoute = runtime.exports.shouldBootstrapFrameForRoute;
   const resolveTab4DeliveryReadiness = runtime.exports.resolveTab4DeliveryReadiness;
   const key = runtime.exports.FRONTEND_SESSION_KEY;
   assert.equal(typeof restore, "function", "restorePersistedState 載入失敗");
   assert.equal(typeof updatePeriodPreset, "function", "updatePeriodPreset 載入失敗");
   assert.equal(typeof resolvePeriodForMainTab, "function", "resolvePeriodForMainTab 載入失敗");
   assert.equal(typeof shouldRefreshFrameForRoute, "function", "shouldRefreshFrameForRoute 載入失敗");
+  assert.equal(typeof shouldBootstrapFrameForRoute, "function", "shouldBootstrapFrameForRoute 載入失敗");
   assert.equal(typeof resolveTab4DeliveryReadiness, "function", "resolveTab4DeliveryReadiness 載入失敗");
   assert.equal(typeof key, "string", "FRONTEND_SESSION_KEY 載入失敗");
 
@@ -103,6 +106,7 @@ function loadRestorePersistedState(): {
       current: { preset: string; weekStart: string; weekEnd: string; label: string },
     ) => { preset: string; weekStart: string; weekEnd: string; label: string },
     shouldRefreshFrameForRoute: shouldRefreshFrameForRoute as (route: { mainTab: string }) => boolean,
+    shouldBootstrapFrameForRoute: shouldBootstrapFrameForRoute as (route: { mainTab: string }) => boolean,
     resolveTab4DeliveryReadiness: resolveTab4DeliveryReadiness as (
       delivery: {
         ready?: boolean;
@@ -295,6 +299,12 @@ test("route frame refresh policy is centralized by main tab", () => {
   assert.equal(runtime.shouldRefreshFrameForRoute({ mainTab: "ssp_ad_group" }), true);
   assert.equal(runtime.shouldRefreshFrameForRoute({ mainTab: "dsp_tab4" }), true);
   assert.equal(runtime.shouldRefreshFrameForRoute({ mainTab: "dsp_tab3" }), false);
+});
+
+test("route frame bootstrap skips SSP media demand dedicated API tab", () => {
+  assert.equal(runtime.shouldBootstrapFrameForRoute({ mainTab: "ssp_media_demand" }), false);
+  assert.equal(runtime.shouldBootstrapFrameForRoute({ mainTab: "ssp_anomaly" }), true);
+  assert.equal(runtime.shouldBootstrapFrameForRoute({ mainTab: "dsp_tab3" }), true);
 });
 
 test("monthly workflow defaults to previous full month", () => {

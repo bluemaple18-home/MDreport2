@@ -27,6 +27,7 @@ import {
   resolvePeriodForMainTab,
   resolveTab4DeliveryReadiness,
   restorePersistedState,
+  shouldBootstrapFrameForRoute,
   updatePeriodPreset,
   updatePeriodWindow,
 } from "./runtimeContract";
@@ -363,9 +364,10 @@ export function useRuntimeStore() {
   const refreshRuntime = useCallback(async () => {
     dispatch({ type: "busy", value: true });
     try {
-      const [statusPayload, framePayload] = await Promise.all([
-        fetchStatus(state.ctx),
-        fetchFrame(state.ctx, {
+      const shouldBootstrapFrame = shouldBootstrapFrameForRoute(state.route);
+      const statusPromise = fetchStatus(state.ctx);
+      const framePromise = shouldBootstrapFrame
+        ? fetchFrame(state.ctx, {
           period_week_start: state.period.weekStart,
           period_week_end: state.period.weekEnd,
         }, {
@@ -373,11 +375,15 @@ export function useRuntimeStore() {
           sub_tab: state.route.subTab,
         }, {
           row_limit: state.route.subTab === "rawdata" ? state.rowLimit : undefined,
-        }),
-      ]);
+        })
+        : null;
+      const statusPayload = await statusPromise;
       dispatch({ type: "set_status", payload: statusPayload });
       syncTab4DeliveryState(statusPayload);
-      dispatch({ type: "set_frame", payload: framePayload });
+      if (framePromise) {
+        const framePayload = await framePromise;
+        dispatch({ type: "set_frame", payload: framePayload });
+      }
     } finally {
       dispatch({ type: "busy", value: false });
     }
@@ -484,9 +490,11 @@ export function useRuntimeStore() {
           value: deriveResultState(state.resultState, action, result),
         });
         const refreshRuntimePayloads = async () => {
-          const [statusPayload, framePayload] = await Promise.all([
-            fetchStatus(state.ctx),
-            fetchFrame(state.ctx, {
+          const effectiveRoute = { mainTab: effectiveMainTab };
+          const shouldBootstrapFrame = shouldBootstrapFrameForRoute(effectiveRoute);
+          const statusPromise = fetchStatus(state.ctx);
+          const framePromise = shouldBootstrapFrame
+            ? fetchFrame(state.ctx, {
               period_week_start: state.period.weekStart,
               period_week_end: state.period.weekEnd,
             }, {
@@ -494,11 +502,15 @@ export function useRuntimeStore() {
               sub_tab: effectiveSubTab,
             }, {
               row_limit: effectiveSubTab === "rawdata" ? state.rowLimit : undefined,
-            }),
-          ]);
+            })
+            : null;
+          const statusPayload = await statusPromise;
           dispatch({ type: "set_status", payload: statusPayload });
           syncTab4DeliveryState(statusPayload);
-          dispatch({ type: "set_frame", payload: framePayload });
+          if (framePromise) {
+            const framePayload = await framePromise;
+            dispatch({ type: "set_frame", payload: framePayload });
+          }
         };
         if (overrides?.deferRefresh) {
           void refreshRuntimePayloads().catch(() => undefined);

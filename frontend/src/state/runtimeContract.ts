@@ -127,6 +127,10 @@ export function shouldRefreshFrameForRoute(route: Pick<RouteState, "mainTab">): 
   return PERIOD_AWARE_FRAME_TABS.has(route.mainTab);
 }
 
+export function shouldBootstrapFrameForRoute(route: Pick<RouteState, "mainTab">): boolean {
+  return route.mainTab !== "ssp_media_demand";
+}
+
 export function resolveTab4DeliveryReadiness(
   delivery: Tab4DeliveryLike | null | undefined,
   period: Pick<PeriodState, "weekStart" | "weekEnd">,
