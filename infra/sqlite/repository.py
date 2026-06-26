@@ -95,6 +95,8 @@ CREATE TABLE IF NOT EXISTS ssp_raw (
 );
 CREATE INDEX IF NOT EXISTS idx_ssp_raw_row ON ssp_raw(row_order);
 CREATE INDEX IF NOT EXISTS idx_ssp_raw_date ON ssp_raw(date);
+CREATE INDEX IF NOT EXISTS idx_ssp_raw_placement_date ON ssp_raw(placement_id, date);
+CREATE INDEX IF NOT EXISTS idx_ssp_raw_source_placement_date ON ssp_raw(source, placement_id, date);
 """
 
 SSP_MEDIA_SLOT_TABLE_SQL = """
