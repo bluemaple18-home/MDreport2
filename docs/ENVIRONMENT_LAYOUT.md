@@ -14,7 +14,7 @@ MDreport 只維護一份公司 repo 程式碼，但允許不同機器有不同�
 
 | 環境 | 機器 | Profile | Env | Manifest | DB | Artifact | Sandbox |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| 測試機 | Mac mini | `mini-test` | `test` | `bootstrap.test.manifest.json` | `data_test/mdrep.test.sqlite` | `artifacts_test` | `data_sandbox/<user>/mdrep.sqlite` |
+| 測試機 | Mac mini | `mini-test` | `test` | `bootstrap.test.manifest.json` | `data_test/mdrep.test.sqlite` | `artifacts_test` | `data_sandbox/<user>/mdrep.test.sqlite` |
 | 正式機 | Cloud | `cloud-prod` | `prod` | `bootstrap.manifest.json` | `data/mdrep.sqlite` | `artifacts` | 不使用 |
 | 本機正式檢查 | Mac mini / dev | `local-prod` | `prod` | `bootstrap.manifest.json` | `data/mdrep.sqlite` | `artifacts` | 可存在但不作 prod runtime |
 
@@ -111,7 +111,7 @@ uv run python scripts/check_runtime_environment.py --profile cloud-prod
 新增測試帳號只影響 Mac mini 本機資料：
 
 ```text
-data_sandbox/<user>/mdrep.sqlite
+data_sandbox/<user>/mdrep.test.sqlite
 ```
 
 不需要新增 git repo，也不需要同步到雲端正式機。
@@ -121,4 +121,49 @@ data_sandbox/<user>/mdrep.sqlite
 ```bash
 cd <repo-root>
 uv run python scripts/check_runtime_environment.py --profile mini-test
+```
+
+## 測試身份資料同步
+
+Mac mini daily fetch 抓完資料後，會用 `scripts/sync_frontend_runtime_db.py` 把最新資料映射到測試身份。
+
+預設策略：
+- 只同步 `test` 身份線。
+- 更新 `data_test/mdrep.test.sqlite`。
+- 更新 `data_sandbox/_baseline/test/mdrep.test.sqlite`，供新 sandbox 與 reset 使用。
+- 更新 `data_sandbox/<user>/mdrep.test.sqlite` 的大資料表。
+- 保留 `data_sandbox/<user>/mdrep.test.sqlite` 的個人調整表。
+- 不再預設產生 `data_sandbox/<user>/mdrep.sqlite`。
+- 不再預設產生 `data_sandbox/_baseline/prod/mdrep.sqlite`。
+
+保留的個人調整表：
+- `overrides_adjustments`
+- `ssp_media_slots`
+- `monthly_p4_manual_inputs`
+- `monthly_p4_test_inputs`
+- `monthly_p4_test_templates`
+- `run_log`
+- `audit_log`
+- `publish_runs`
+- `evidence_index`
+
+預設同步命令：
+
+```bash
+cd <repo-root>
+uv run python scripts/sync_frontend_runtime_db.py --sandbox matt --sandbox WEN --sandbox Charlotte --sandbox Nathan
+```
+
+若要明確丟棄某個 sandbox 的個人調整，才使用：
+
+```bash
+cd <repo-root>
+uv run python scripts/sync_frontend_runtime_db.py --sandbox matt --sandbox-refresh-mode replace
+```
+
+若要連 `prod` sandbox 檔案一起產生，必須明確 opt-in：
+
+```bash
+cd <repo-root>
+uv run python scripts/sync_frontend_runtime_db.py --target-env both --sandbox matt
 ```
