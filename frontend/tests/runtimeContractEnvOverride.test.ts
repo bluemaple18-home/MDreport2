@@ -303,7 +303,9 @@ test("route frame refresh policy is centralized by main tab", () => {
 
 test("route frame bootstrap skips SSP media demand dedicated API tab", () => {
   assert.equal(runtime.shouldBootstrapFrameForRoute({ mainTab: "ssp_media_demand" }), false);
-  assert.equal(runtime.shouldBootstrapFrameForRoute({ mainTab: "ssp_anomaly" }), true);
+  assert.equal(runtime.shouldBootstrapFrameForRoute({ mainTab: "ssp_anomaly" }), false);
+  assert.equal(runtime.shouldBootstrapFrameForRoute({ mainTab: "ssp_ad_group" }), false);
+  assert.equal(runtime.shouldBootstrapFrameForRoute({ mainTab: "dsp_tab4" }), false);
   assert.equal(runtime.shouldBootstrapFrameForRoute({ mainTab: "dsp_tab3" }), true);
 });
 
