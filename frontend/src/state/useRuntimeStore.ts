@@ -45,6 +45,7 @@ type RuntimeState = {
   rowsJson: string;
   updatesJson: string;
   busy: boolean;
+  busyCount: number;
   statusPayload: RuntimeEnvelope<RuntimeStatusResult> | null;
   framePayload: RuntimeEnvelope<RuntimeFrameResult> | null;
   resultPayload: RuntimeEnvelope<Record<string, unknown>> | null;
@@ -181,6 +182,16 @@ function deriveResultState(
   };
 }
 
+export function deriveBusyState(currentBusyCount: number, nextBusy: boolean): { busy: boolean; busyCount: number } {
+  const busyCount = nextBusy
+    ? currentBusyCount + 1
+    : Math.max(0, currentBusyCount - 1);
+  return {
+    busy: busyCount > 0,
+    busyCount,
+  };
+}
+
 function applyFramePayload(
   state: RuntimeState,
   framePayload: RuntimeEnvelope<RuntimeFrameResult>,
@@ -287,7 +298,7 @@ function reducer(state: RuntimeState, action: RuntimeAction): RuntimeState {
     case "set_result_state":
       return { ...state, resultState: action.value };
     case "busy":
-      return { ...state, busy: action.value };
+      return { ...state, ...deriveBusyState(state.busyCount, action.value) };
     case "set_status":
       return applyTab4DeliveryReadiness({ ...state, statusPayload: action.payload }, state.period);
     case "set_frame":
@@ -322,6 +333,7 @@ export function useRuntimeStore() {
     rowsJson: "[]",
     updatesJson: "[]",
     busy: false,
+    busyCount: 0,
     statusPayload: null,
     framePayload: null,
     resultPayload: null,
