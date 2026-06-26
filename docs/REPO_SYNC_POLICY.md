@@ -8,6 +8,8 @@
 
 公司 repo `ClickForce-RD/MDreportPlatform` 是本專案唯一 canonical source of truth。
 
+環境資料映射與部署前檢查以 `docs/ENVIRONMENT_LAYOUT.md` 為準。
+
 原則：
 - 所有產品程式碼、資料契約、測試、共用文件、部署可重建設定，都必須先進公司 repo。
 - Mac mini 是測試機，雲端是正式機；兩邊都是部署環境，不是主要歷史來源。
