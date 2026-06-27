@@ -686,7 +686,7 @@ export function SspMediaDemandWorkspace({
           </Panel>
 
           <Panel title="每日寬表" subtitle="最新日期在左；低於閥值且大於 0 的合格率會標紅。">
-            <div className="table-wrap ssp-media-demand-table-wrap" data-testid="ssp-media-demand-table">
+            <div className="table-wrap ssp-media-demand-table-wrap" data-testid="ssp-media-demand-table" data-scroll-handoff="vertical">
               <table className="ssp-media-demand-table">
                 <colgroup>
                   {tableLeafColumns.map((column) => {

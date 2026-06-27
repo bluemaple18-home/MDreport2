@@ -1207,6 +1207,7 @@ export function SspParityWorkspace({ rows, excludingPaddingRows, paddingScope, w
             <div
               className="table-wrap ssp-anomaly-daily-table"
               data-testid="ssp-anomaly-daily-summary"
+              data-scroll-handoff="vertical"
               ref={dailyTableScrollRef}
               onScroll={syncDailySummaryScroll}
               style={dailyTableColumnStyle}

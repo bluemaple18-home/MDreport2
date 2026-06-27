@@ -2,9 +2,11 @@ import { MainWorkspaceRenderer } from "./shell/MainWorkspaceRenderer";
 import { RuntimeUtilityStrip } from "./shell/RuntimeUtilityStrip";
 import { WorkbenchCommandDeck } from "./shell/WorkbenchCommandDeck";
 import { useAppShellController } from "./shell/useAppShellController";
+import { useVerticalScrollHandoff } from "./utils/scrollHandoff";
 
 export default function App() {
   const controller = useAppShellController();
+  useVerticalScrollHandoff();
 
   return (
     <div className="page">

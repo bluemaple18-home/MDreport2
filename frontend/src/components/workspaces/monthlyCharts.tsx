@@ -1074,7 +1074,7 @@ function MetricTable({
   labelKey: "zoneName" | "campaignName";
 }) {
   return (
-    <div className="monthly-chart-table-wrap">
+    <div className="monthly-chart-table-wrap" data-scroll-handoff="vertical">
       <table className="monthly-chart-table">
         <thead>
           <tr>

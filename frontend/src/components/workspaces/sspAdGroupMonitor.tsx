@@ -519,7 +519,7 @@ export function SspAdGroupMonitorWorkspace({ snapshot, busy, periodWeekStart, pe
             <MetricTrendChart title={`廣告形式 ${chartMetricConfig.label}`} metric={chartMetricConfig.key} rows={chartRows} datesAsc={datesAsc} />
           </>
         ) : null}
-        <div className="table-wrap ssp-ad-group-daily-table">
+        <div className="table-wrap ssp-ad-group-daily-table" data-scroll-handoff="vertical">
           <table>
             <thead>
               <tr>
@@ -619,7 +619,7 @@ export function SspAdGroupMonitorWorkspace({ snapshot, busy, periodWeekStart, pe
         subtitle="像成效異常頁一樣橫向看很多天，找出是哪一天、哪個版位把群組數字拉歪。"
         full
       >
-        <div className="table-wrap ssp-ad-group-daily-table">
+        <div className="table-wrap ssp-ad-group-daily-table" data-scroll-handoff="vertical">
           <table>
             <thead>
               <tr>
