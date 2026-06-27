@@ -7,6 +7,7 @@
 - 不改 SQLite canonical、service transaction、artifact 邏輯
 - workbook 仍只作輸出 artifact，不是 canonical source
 - Rawdata 編修權限要做成 capability：SSP 先預留 read-only，DSP 才開放 editable，前後端都不能只靠隱藏按鈕
+- 頁面連結不可承載 runtime context、workflow、tab、period、filter 或 row limit；前端狀態留在 session storage，讀取 API 使用 POST JSON body。
 
 ## 共用互動元件原則（固定）
 - SSP / DSP / 子頁共用同一份互動元件實作

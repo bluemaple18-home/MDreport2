@@ -31,11 +31,18 @@ MDreport 是一套給 DSP、SSP 與月報營運使用的報表 runtime。它把�
 
 Runtime API：
 
-- `GET /api/status`
-- `GET /api/frame`
-- `GET /api/ssp/media-demand`
+- `POST /api/status`
+- `POST /api/frame`
+- `POST /api/ssp/media-demand`
 - `GET /api/export/download`
 - `POST /api/action`
+
+網頁連結規範：
+
+- 前端頁面連結只指向頁面路徑，不把 runtime context、workflow、tab、period、filter 或 row limit 寫進 URL。
+- Runtime 狀態由 `sessionStorage` 保留；API 讀取類端點只接受 POST JSON body。
+- Legacy GET read endpoints 預設關閉；短期相容需由 operator 明確設定 `MDREP_UI_ALLOW_LEGACY_GET_READS=1`。
+- 只有真下載連結可使用 GET query，例如 `GET /api/export/download` 的 artifact 下載。
 
 ## Bootstrap 與健康檢查
 

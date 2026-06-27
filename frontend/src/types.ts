@@ -45,7 +45,6 @@ export type ActionType =
   | "monthly_p4_test_save"
   | "monthly_p4_test_template_upload"
   | "monthly_p4_close"
-  | "fetch_ssp_ad_group_api"
   | "sandbox_prepare"
   | "sandbox_reset";
 export type FrontendActionType = ActionType | "publish";

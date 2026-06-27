@@ -26,8 +26,8 @@ function buildApiUrl(path: string): string {
 
 const inFlightFrameRequests = new Map<string, Promise<RuntimeEnvelope<RuntimeFrameResult>>>();
 
-function withQuery(ctx: RuntimeContext): string {
-  const params = new URLSearchParams({
+function runtimeContextPayload(ctx: RuntimeContext): Record<string, string> {
+  const payload: Record<string, string> = {
     root: ctx.root,
     env: ctx.env,
     manifest: ctx.manifest,
@@ -35,11 +35,15 @@ function withQuery(ctx: RuntimeContext): string {
     template_version: ctx.template_version,
     rule_version: ctx.rule_version,
     artifact_root: ctx.artifact_root,
-  });
+  };
   if (ctx.sandbox) {
-    params.set("sandbox", ctx.sandbox);
+    payload.sandbox = ctx.sandbox;
   }
-  return params.toString();
+  return payload;
+}
+
+function withQuery(ctx: RuntimeContext): string {
+  return new URLSearchParams(runtimeContextPayload(ctx)).toString();
 }
 
 export function buildExportDownloadUrl(
@@ -84,7 +88,14 @@ async function parseEnvelope<T>(resp: Response): Promise<RuntimeEnvelope<T>> {
 }
 
 export async function fetchStatus(ctx: RuntimeContext): Promise<RuntimeEnvelope<RuntimeStatusResult>> {
-  const resp = await fetch(`${buildApiUrl("/api/status")}?${withQuery(ctx)}`, { cache: "no-store" });
+  const resp = await fetch(buildApiUrl("/api/status"), {
+    method: "POST",
+    cache: "no-store",
+    headers: {
+      "Content-Type": "application/json",
+    },
+    body: JSON.stringify(runtimeContextPayload(ctx)),
+  });
   return parseEnvelope<RuntimeStatusResult>(resp);
 }
 
@@ -94,33 +105,41 @@ export async function fetchFrame(
   route?: { main_tab?: MainTab; sub_tab?: SubTab },
   options?: { row_limit?: number },
 ): Promise<RuntimeEnvelope<RuntimeFrameResult>> {
-  const query = new URLSearchParams(withQuery(ctx));
+  const payload: Record<string, string | number> = runtimeContextPayload(ctx);
   if (period?.period_week_start) {
-    query.set("period_week_start", period.period_week_start);
+    payload.period_week_start = period.period_week_start;
   }
   if (period?.period_week_end) {
-    query.set("period_week_end", period.period_week_end);
+    payload.period_week_end = period.period_week_end;
   }
   if (route?.main_tab) {
-    query.set("main_tab", route.main_tab);
+    payload.main_tab = route.main_tab;
   }
   if (route?.sub_tab) {
-    query.set("sub_tab", route.sub_tab);
+    payload.sub_tab = route.sub_tab;
   }
   if (options?.row_limit && options.row_limit > 0) {
-    query.set("row_limit", String(options.row_limit));
+    payload.row_limit = options.row_limit;
   }
-  const url = `${buildApiUrl("/api/frame")}?${query.toString()}`;
-  const existing = inFlightFrameRequests.get(url);
+  const url = buildApiUrl("/api/frame");
+  const requestKey = `${url}:${JSON.stringify(payload)}`;
+  const existing = inFlightFrameRequests.get(requestKey);
   if (existing) {
     return existing;
   }
-  const request = fetch(url, { cache: "no-store" })
+  const request = fetch(url, {
+    method: "POST",
+    cache: "no-store",
+    headers: {
+      "Content-Type": "application/json",
+    },
+    body: JSON.stringify(payload),
+  })
     .then((resp) => parseEnvelope<RuntimeFrameResult>(resp))
     .finally(() => {
-      inFlightFrameRequests.delete(url);
+      inFlightFrameRequests.delete(requestKey);
     });
-  inFlightFrameRequests.set(url, request);
+  inFlightFrameRequests.set(requestKey, request);
   return request;
 }
 
@@ -137,18 +156,26 @@ export async function fetchSspMediaDemand(
     only_unmet: boolean;
   },
 ): Promise<RuntimeEnvelope<SspMediaDemandResponse>> {
-  const query = new URLSearchParams({
-    ...Object.fromEntries(new URLSearchParams(withQuery(ctx)).entries()),
+  const payload = {
+    ...runtimeContextPayload(ctx),
+    workflow: "ssp",
     category: params.category,
     source: params.source,
     period_week_start: params.period_week_start,
     period_week_end: params.period_week_end,
     scope_mode: params.scope_mode,
-    day_limit: String(params.day_limit),
-    threshold: String(params.threshold),
-    only_unmet: String(params.only_unmet),
+    day_limit: params.day_limit,
+    threshold: params.threshold,
+    only_unmet: params.only_unmet,
+  };
+  const resp = await fetch(buildApiUrl("/api/ssp/media-demand"), {
+    method: "POST",
+    cache: "no-store",
+    headers: {
+      "Content-Type": "application/json",
+    },
+    body: JSON.stringify(payload),
   });
-  const resp = await fetch(`${buildApiUrl("/api/ssp/media-demand")}?${query.toString()}`, { cache: "no-store" });
   return parseEnvelope<SspMediaDemandResponse>(resp);
 }
 

@@ -54,15 +54,17 @@ scripts/service_ops.sh status
 6. 驗證前台
 
 ```bash
-curl -sS "http://192.168.9.188:8510/api/status?workflow=dsp&env=test&sandbox=WEN"
+curl -sS -X POST "http://192.168.9.188:8510/api/status" \
+  -H "Content-Type: application/json" \
+  -d '{"workflow":"dsp","env":"test","sandbox":"WEN"}'
 ```
+
+Runtime read API 預設為 POST-only；不要用 GET query 驗證 `/api/status`、`/api/frame` 或 `/api/ssp/media-demand`。
 
 瀏覽器確認：
 
-- `http://192.168.9.188:8510/?env=test&sandbox=matt`
-- `http://192.168.9.188:8510/?env=test&sandbox=WEN`
-- `http://192.168.9.188:8510/?env=test&sandbox=Charlotte`
-- `http://192.168.9.188:8510/?env=test&sandbox=Nathan`
+- 開啟 `http://192.168.9.188:8510/`
+- 從前端 runtime 控制列切換 test / sandbox 身份，不用網址列 query 承載環境或身份。
 
 ## 回滾或緊急停止
 

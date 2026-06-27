@@ -94,7 +94,6 @@ export default function App() {
             handleSendPivotToTab4: controller.handleSendPivotToTab4,
             handleReturnToPivotForDelivery: controller.handleReturnToPivotForDelivery,
             handleSspMediaSave: controller.handleSspMediaSave,
-            handleSspAdGroupRefresh: controller.handleSspAdGroupRefresh,
             handleMonthlyP4Save: controller.handleMonthlyP4Save,
             handleMonthlyP4TestSave: controller.handleMonthlyP4TestSave,
             handleMonthlyP4TestTemplateUpload: controller.handleMonthlyP4TestTemplateUpload,

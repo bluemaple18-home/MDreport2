@@ -97,7 +97,6 @@ type MainWorkspaceRendererProps = {
     handleSendPivotToTab4: () => Promise<boolean>;
     handleReturnToPivotForDelivery: () => void;
     handleSspMediaSave: (slots: SspMediaDemandSlot[]) => Promise<boolean>;
-    handleSspAdGroupRefresh: (zoneGroupId: number, date: string) => Promise<boolean>;
     handleMonthlyP4Save: (month: string, inputs: Record<string, number>) => Promise<boolean>;
     handleMonthlyP4TestSave: (month: string, inputs: Record<string, number>) => Promise<boolean>;
     handleMonthlyP4TestTemplateUpload: (kind: "base" | "check", file: File) => Promise<boolean>;
@@ -217,7 +216,6 @@ export function MainWorkspaceRenderer(props: MainWorkspaceRendererProps) {
             busy={data.busy}
             periodWeekStart={data.periodWeekStart}
             periodWeekEnd={data.periodWeekEnd}
-            onRefresh={actions.handleSspAdGroupRefresh}
           />
         ) : null}
         {view.showTab4Workspace ? (

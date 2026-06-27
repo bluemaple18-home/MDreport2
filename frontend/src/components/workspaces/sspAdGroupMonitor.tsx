@@ -9,7 +9,6 @@ type Props = {
   busy: boolean;
   periodWeekStart: string;
   periodWeekEnd: string;
-  onRefresh: (zoneGroupId: number, date: string) => Promise<boolean>;
 };
 
 type MetricKey = "request" | "impress" | "click" | "ctr" | "ecpm" | "ecpc" | "advertiser_mu";
@@ -338,11 +337,10 @@ function MetricTrendChart({
   );
 }
 
-export function SspAdGroupMonitorWorkspace({ snapshot, busy, periodWeekStart, periodWeekEnd, onRefresh }: Props) {
+export function SspAdGroupMonitorWorkspace({ snapshot, busy, periodWeekStart, periodWeekEnd }: Props) {
   const [activeFormat, setActiveFormat] = useState<string>("總表");
   const [selectedMetrics, setSelectedMetrics] = useState<MetricKey[]>(["ecpc"]);
   const [chartMetric, setChartMetric] = useState<MetricKey>("ecpc");
-  const [targetDate, setTargetDate] = useState<string>(periodWeekEnd);
   const [expandedFormats, setExpandedFormats] = useState<Set<string>>(new Set());
   const groups = snapshot?.groups || [];
   const formatSummary = snapshot?.format_summary || [];
@@ -360,7 +358,6 @@ export function SspAdGroupMonitorWorkspace({ snapshot, busy, periodWeekStart, pe
     ? snapshot?.placements_by_group?.[effectiveExpandedGroupId] || []
     : [];
   const expandedGroup = groups.find((row) => String(row.zone_group_id || "") === effectiveExpandedGroupId);
-  const selectedGroupId = Number(effectiveExpandedGroupId || 0);
 
   const toggleMetric = (key: MetricKey) => {
     setChartMetric(key);
@@ -473,26 +470,6 @@ export function SspAdGroupMonitorWorkspace({ snapshot, busy, periodWeekStart, pe
                 ariaSelected={activeFormat === format}
               />
             ))}
-          </div>
-          <div className="ad-group-refresh-box">
-            <label>
-              <span>抓取日期</span>
-              <input
-                type="date"
-                value={targetDate}
-                onChange={(event) => setTargetDate(event.target.value)}
-                disabled={busy}
-              />
-            </label>
-            <ActionButton
-              label={busy ? "更新中" : `更新 ${selectedGroupId || ""} 當日`}
-              onClick={() => {
-                if (selectedGroupId > 0 && targetDate) {
-                  void onRefresh(selectedGroupId, targetDate);
-                }
-              }}
-              disabled={busy || selectedGroupId <= 0 || !targetDate}
-            />
           </div>
         </div>
         <div className="metric-toggle-row" aria-label="顯示指標">

@@ -3,6 +3,7 @@ from __future__ import annotations
 import argparse
 import json
 import mimetypes
+import os
 import re
 import shutil
 import sqlite3
@@ -62,6 +63,13 @@ SANDBOX_MUTATING_ACTIONS = {
     "seed_promote_live",
     "sandbox_reset",
 }
+EXTERNAL_FETCH_ACTIONS = {
+    "fetch_ssp_api",
+    "fetch_ssp_excluding_padding_api",
+    "fetch_ssp_ad_group_api",
+    "fetch_dsp_api",
+}
+LEGACY_GET_READS_ENV = "MDREP_UI_ALLOW_LEGACY_GET_READS"
 _SANDBOX_LOCKS: dict[str, threading.Lock] = {}
 _SANDBOX_LOCKS_GUARD = threading.Lock()
 
@@ -491,6 +499,18 @@ def _resolve_fetch_range(*, single_date: object, start_day: object, end_day: obj
     if not raw_start or not raw_end:
         raise ValueError("fetch api requires date or both start_day/end_day")
     return raw_start, raw_end
+
+
+def _ensure_ui_external_fetch_allowed(action: str) -> None:
+    if action not in EXTERNAL_FETCH_ACTIONS:
+        return
+    if str(os.getenv("MDREP_UI_ALLOW_EXTERNAL_FETCH") or "").strip().lower() in {"1", "true", "yes", "on"}:
+        return
+    raise PermissionError(f"{action} disabled from UI; use CLI or set MDREP_UI_ALLOW_EXTERNAL_FETCH=1 explicitly")
+
+
+def _legacy_get_reads_allowed() -> bool:
+    return str(os.getenv(LEGACY_GET_READS_ENV) or "").strip().lower() in {"1", "true", "yes", "on"}
 
 
 def collect_runtime_status(ctx: UiContext) -> dict[str, Any]:
@@ -988,6 +1008,8 @@ def _dispatch_mutating_action(
     main_tab: str,
     sub_tab: str,
 ) -> dict[str, Any]:
+    _ensure_ui_external_fetch_allowed(action)
+
     if action == "sandbox_reset":
         return reset_sandbox(ctx)
     if action == "seed_rebuild":
@@ -1310,9 +1332,11 @@ def _frontend_unavailable_page() -> str:
 class UiRequestHandler(BaseHTTPRequestHandler):
     server_version = "MDREPUIShell/0.2.0"
 
-    def _json(self, status: int, payload: dict[str, Any]) -> None:
+    def _json(self, status: int, payload: dict[str, Any], *, headers: dict[str, str] | None = None) -> None:
         body = json.dumps(payload, ensure_ascii=False).encode("utf-8")
         self.send_response(status)
+        for key, value in (headers or {}).items():
+            self.send_header(key, value)
         self.send_header("Content-Type", "application/json; charset=utf-8")
         self.send_header("Content-Length", str(len(body)))
         self.end_headers()
@@ -1342,6 +1366,81 @@ class UiRequestHandler(BaseHTTPRequestHandler):
         self.send_header("Content-Length", str(len(body)))
         self.end_headers()
         self.wfile.write(body)
+
+    def _read_json_payload(self) -> dict[str, Any]:
+        length = int(self.headers.get("Content-Length", "0"))
+        raw = self.rfile.read(length)
+        payload = json.loads(raw.decode("utf-8") if raw else "{}")
+        if not isinstance(payload, dict):
+            raise ValueError("payload must be object")
+        return payload
+
+    def _legacy_get_read_disabled_response(self, path: str) -> None:
+        self._json(
+            HTTPStatus.METHOD_NOT_ALLOWED,
+            {
+                "status": "error",
+                "error_code": "LEGACY_GET_READS_DISABLED",
+                "message": f"{path} no longer accepts GET; use POST JSON body or set {LEGACY_GET_READS_ENV}=1 explicitly",
+            },
+            headers={"Allow": "POST"},
+        )
+
+    def _frame_result_from_payload(self, payload: dict[str, Any]) -> dict[str, Any]:
+        ctx = _resolve_ui_context(
+            root=Path(str(payload.get("root") or ".")).resolve(),
+            runtime_env_raw=payload.get("env"),
+            manifest_raw=payload.get("manifest"),
+            artifact_root_raw=payload.get("artifact_root"),
+            sandbox_raw=payload.get("sandbox"),
+            workflow=str(payload.get("workflow") or "dsp"),
+            template_version=str(payload.get("template_version") or "v1"),
+            rule_version=str(payload.get("rule_version") or "v1"),
+        )
+        row_limit_raw = payload.get("row_limit")
+        return collect_workflow_frame(
+            ctx,
+            main_tab=str(payload.get("main_tab") or "").strip(),
+            period_week_start=str(payload.get("period_week_start") or "").strip() or None,
+            period_week_end=str(payload.get("period_week_end") or "").strip() or None,
+            row_limit=int(str(row_limit_raw) if row_limit_raw not in (None, "") else "0"),
+        )
+
+    def _status_result_from_payload(self, payload: dict[str, Any]) -> dict[str, Any]:
+        ctx = _resolve_ui_context(
+            root=Path(str(payload.get("root") or ".")).resolve(),
+            runtime_env_raw=payload.get("env"),
+            manifest_raw=payload.get("manifest"),
+            artifact_root_raw=payload.get("artifact_root"),
+            sandbox_raw=payload.get("sandbox"),
+            workflow=str(payload.get("workflow") or "dsp"),
+            template_version=str(payload.get("template_version") or "v1"),
+            rule_version=str(payload.get("rule_version") or "v1"),
+        )
+        return collect_runtime_status(ctx)
+
+    def _ssp_media_demand_result_from_payload(self, payload: dict[str, Any]) -> dict[str, Any]:
+        ctx = _resolve_ui_context(
+            root=Path(str(payload.get("root") or ".")).resolve(),
+            runtime_env_raw=payload.get("env"),
+            manifest_raw=payload.get("manifest"),
+            artifact_root_raw=payload.get("artifact_root"),
+            sandbox_raw=payload.get("sandbox"),
+            workflow="ssp",
+            template_version=str(payload.get("template_version") or "v1"),
+            rule_version=str(payload.get("rule_version") or "v1"),
+        )
+        return collect_ssp_media_demand_view(
+            ctx,
+            category=str(payload.get("category") or ""),
+            source=str(payload.get("source") or "__all__"),
+            start_date=str(payload.get("period_week_start") or ""),
+            end_date=str(payload.get("period_week_end") or ""),
+            scope_mode=str(payload.get("scope_mode") or "all"),
+            day_limit=int(str(payload.get("day_limit") or "7")),
+            threshold=float(str(payload.get("threshold") or "100")),
+            only_unmet=str(payload.get("only_unmet") or "0").lower() in {"1", "true", "yes", "on"},
+        )
 
     def _resolve_download_artifact(self, *, ctx: UiContext, artifact_path_raw: str) -> Path:
         candidate = Path(artifact_path_raw)
@@ -1395,71 +1494,43 @@ class UiRequestHandler(BaseHTTPRequestHandler):
                 )
             return
         if path.startswith("/api/status"):
+            if not _legacy_get_reads_allowed():
+                self._legacy_get_read_disabled_response(path)
+                return
             params = parse_qs(parsed.query)
             try:
-                ctx = _resolve_ui_context(
-                    root=Path(str(params.get("root", ["."])[0])).resolve(),
-                    runtime_env_raw=params.get("env", [""])[0],
-                    manifest_raw=params.get("manifest", [""])[0],
-                    artifact_root_raw=str(params.get("artifact_root", [""])[0]),
-                    sandbox_raw=params.get("sandbox", [""])[0],
-                    workflow=str(params.get("workflow", ["dsp"])[0]),
-                    template_version=str(params.get("template_version", ["v1"])[0]),
-                    rule_version=str(params.get("rule_version", ["v1"])[0]),
-                )
-                payload = collect_runtime_status(ctx)
+                payload = self._status_result_from_payload({
+                    key: values[0] if values else ""
+                    for key, values in params.items()
+                })
                 self._json(HTTPStatus.OK, {"status": "ok", "result": payload})
             except Exception as exc:
                 self._json(HTTPStatus.BAD_REQUEST, {"status": "error", "error_code": "UI_STATUS_FAILED", "message": str(exc)})
             return
         if path.startswith("/api/frame"):
+            if not _legacy_get_reads_allowed():
+                self._legacy_get_read_disabled_response(path)
+                return
             params = parse_qs(parsed.query)
             try:
-                ctx = _resolve_ui_context(
-                    root=Path(str(params.get("root", ["."])[0])).resolve(),
-                    runtime_env_raw=params.get("env", [""])[0],
-                    manifest_raw=params.get("manifest", [""])[0],
-                    artifact_root_raw=str(params.get("artifact_root", [""])[0]),
-                    sandbox_raw=params.get("sandbox", [""])[0],
-                    workflow=str(params.get("workflow", ["dsp"])[0]),
-                    template_version=str(params.get("template_version", ["v1"])[0]),
-                    rule_version=str(params.get("rule_version", ["v1"])[0]),
-                )
-                payload = collect_workflow_frame(
-                    ctx,
-                    main_tab=str(params.get("main_tab", [""])[0]).strip(),
-                    period_week_start=str(params.get("period_week_start", [""])[0]).strip() or None,
-                    period_week_end=str(params.get("period_week_end", [""])[0]).strip() or None,
-                    row_limit=int(str(params.get("row_limit", ["0"])[0]) or "0"),
-                )
+                payload = self._frame_result_from_payload({
+                    key: values[0] if values else ""
+                    for key, values in params.items()
+                })
                 self._json(HTTPStatus.OK, {"status": "ok", "result": payload})
             except Exception as exc:
                 self._json(HTTPStatus.BAD_REQUEST, {"status": "error", "error_code": "UI_FRAME_FAILED", "message": str(exc)})
             return
         if path.startswith("/api/ssp/media-demand"):
+            if not _legacy_get_reads_allowed():
+                self._legacy_get_read_disabled_response(path)
+                return
             params = parse_qs(parsed.query)
             try:
-                ctx = _resolve_ui_context(
-                    root=Path(str(params.get("root", ["."])[0])).resolve(),
-                    runtime_env_raw=params.get("env", [""])[0],
-                    manifest_raw=params.get("manifest", [""])[0],
-                    artifact_root_raw=str(params.get("artifact_root", [""])[0]),
-                    sandbox_raw=params.get("sandbox", [""])[0],
-                    workflow="ssp",
-                    template_version=str(params.get("template_version", ["v1"])[0]),
-                    rule_version=str(params.get("rule_version", ["v1"])[0]),
-                )
-                payload = collect_ssp_media_demand_view(
-                    ctx,
-                    category=str(params.get("category", [""])[0]),
-                    source=str(params.get("source", ["__all__"])[0]),
-                    start_date=str(params.get("period_week_start", [""])[0]),
-                    end_date=str(params.get("period_week_end", [""])[0]),
-                    scope_mode=str(params.get("scope_mode", ["all"])[0]),
-                    day_limit=int(str(params.get("day_limit", ["7"])[0]) or "7"),
-                    threshold=float(str(params.get("threshold", ["100"])[0]) or "100"),
-                    only_unmet=str(params.get("only_unmet", ["0"])[0]).lower() in {"1", "true", "yes", "on"},
-                )
+                payload = self._ssp_media_demand_result_from_payload({
+                    key: values[0] if values else ""
+                    for key, values in params.items()
+                })
                 self._json(HTTPStatus.OK, {"status": "ok", "result": payload})
             except Exception as exc:
                 self._json(
@@ -1481,16 +1552,41 @@ class UiRequestHandler(BaseHTTPRequestHandler):
         self._json(HTTPStatus.NOT_FOUND, {"status": "error", "error": "NOT_FOUND"})
 
     def do_POST(self) -> None:  # noqa: N802
-        if self.path != "/api/action":
+        parsed = urlparse(self.path)
+        path = parsed.path
+        if path == "/api/status":
+            try:
+                payload = self._status_result_from_payload(self._read_json_payload())
+                self._json(HTTPStatus.OK, {"status": "ok", "result": payload})
+            except Exception as exc:
+                self._json(HTTPStatus.BAD_REQUEST, {"status": "error", "error_code": "UI_STATUS_FAILED", "message": str(exc)})
+            return
+
+        if path == "/api/frame":
+            try:
+                payload = self._frame_result_from_payload(self._read_json_payload())
+                self._json(HTTPStatus.OK, {"status": "ok", "result": payload})
+            except Exception as exc:
+                self._json(HTTPStatus.BAD_REQUEST, {"status": "error", "error_code": "UI_FRAME_FAILED", "message": str(exc)})
+            return
+
+        if path == "/api/ssp/media-demand":
+            try:
+                payload = self._ssp_media_demand_result_from_payload(self._read_json_payload())
+                self._json(HTTPStatus.OK, {"status": "ok", "result": payload})
+            except Exception as exc:
+                self._json(
+                    HTTPStatus.BAD_REQUEST,
+                    {"status": "error", "error_code": "UI_MEDIA_DEMAND_FAILED", "message": str(exc)},
+                )
+            return
+
+        if path != "/api/action":
             self._json(HTTPStatus.NOT_FOUND, {"status": "error", "error": "NOT_FOUND"})
             return
 
-        length = int(self.headers.get("Content-Length", "0"))
-        raw = self.rfile.read(length)
         try:
-            payload = json.loads(raw.decode("utf-8"))
-            if not isinstance(payload, dict):
-                raise ValueError("payload must be object")
+            payload = self._read_json_payload()
             root = Path(str(payload.get("root") or ".")).resolve()
             action = str(payload.get("action") or "").strip()
             prepare_sandbox = action == "sandbox_prepare"

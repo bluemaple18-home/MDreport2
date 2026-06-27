@@ -12,6 +12,23 @@ function loadRestorePersistedState(): {
     period: { preset: string; weekStart: string; weekEnd: string; label: string };
     dspRawdataFilters: { dateBucket: string; distributor: string; adFormat: string; size: string; template: string };
   };
+  persistState: (state: {
+    ctx: {
+      root: string;
+      env: string;
+      manifest: string;
+      workflow: string;
+      template_version: string;
+      rule_version: string;
+      artifact_root: string;
+      sandbox: string;
+    };
+    route: { workflow: string; mainTab: string; subTab: string };
+    period: { preset: string; weekStart: string; weekEnd: string; label: string };
+    rowFilter: string;
+    rowLimit: number;
+    dspRawdataFilters: { dateBucket: string; distributor: string; adFormat: string; size: string; template: string };
+  }) => void;
   updatePeriodPreset: (
     current: { preset: string; weekStart: string; weekEnd: string; label: string },
     preset: string,
@@ -76,6 +93,7 @@ function loadRestorePersistedState(): {
   script.runInNewContext(sandbox);
 
   const restore = runtime.exports.restorePersistedState;
+  const persist = runtime.exports.persistState;
   const updatePeriodPreset = runtime.exports.updatePeriodPreset;
   const resolvePeriodForMainTab = runtime.exports.resolvePeriodForMainTab;
   const shouldRefreshFrameForRoute = runtime.exports.shouldRefreshFrameForRoute;
@@ -83,6 +101,7 @@ function loadRestorePersistedState(): {
   const resolveTab4DeliveryReadiness = runtime.exports.resolveTab4DeliveryReadiness;
   const key = runtime.exports.FRONTEND_SESSION_KEY;
   assert.equal(typeof restore, "function", "restorePersistedState 載入失敗");
+  assert.equal(typeof persist, "function", "persistState 載入失敗");
   assert.equal(typeof updatePeriodPreset, "function", "updatePeriodPreset 載入失敗");
   assert.equal(typeof resolvePeriodForMainTab, "function", "resolvePeriodForMainTab 載入失敗");
   assert.equal(typeof shouldRefreshFrameForRoute, "function", "shouldRefreshFrameForRoute 載入失敗");
@@ -97,6 +116,23 @@ function loadRestorePersistedState(): {
       period: { preset: string; weekStart: string; weekEnd: string; label: string };
       dspRawdataFilters: { dateBucket: string; distributor: string; adFormat: string; size: string; template: string };
     },
+    persistState: persist as (state: {
+      ctx: {
+        root: string;
+        env: string;
+        manifest: string;
+        workflow: string;
+        template_version: string;
+        rule_version: string;
+        artifact_root: string;
+        sandbox: string;
+      };
+      route: { workflow: string; mainTab: string; subTab: string };
+      period: { preset: string; weekStart: string; weekEnd: string; label: string };
+      rowFilter: string;
+      rowLimit: number;
+      dspRawdataFilters: { dateBucket: string; distributor: string; adFormat: string; size: string; template: string };
+    }) => void,
     updatePeriodPreset: updatePeriodPreset as (
       current: { preset: string; weekStart: string; weekEnd: string; label: string },
       preset: string,
@@ -198,6 +234,43 @@ test("explicit query manifest/artifact_root still has top priority", () => {
   assert.equal(restored.ctx.env, "test");
   assert.equal(restored.ctx.manifest, "custom.manifest.json");
   assert.equal(restored.ctx.artifact_root, "custom_artifacts");
+});
+
+test("persisted runtime state stays in session storage and clears verbose query params", () => {
+  installRuntimeGlobals("?root=.&env=prod&manifest=bootstrap.manifest.json&main_tab=dsp_tab3&period_week_start=2026-06-15");
+  let replacedUrl = "";
+  const windowMock = runtime.sandbox.window as {
+    history: { replaceState: (_state: unknown, _title: string, url: string) => void };
+  };
+  windowMock.history.replaceState = (_state: unknown, _title: string, url: string): void => {
+    replacedUrl = url;
+  };
+
+  runtime.persistState({
+    ctx: {
+      root: ".",
+      env: "prod",
+      manifest: "bootstrap.manifest.json",
+      workflow: "dsp",
+      template_version: "v1",
+      rule_version: "v1",
+      artifact_root: "artifacts",
+      sandbox: "",
+    },
+    route: { workflow: "dsp", mainTab: "dsp_tab3", subTab: "rawdata" },
+    period: {
+      preset: "last_week",
+      weekStart: "2026-06-15",
+      weekEnd: "2026-06-21",
+      label: "2026-06-15 ~ 2026-06-21",
+    },
+    rowFilter: "",
+    rowLimit: 10,
+    dspRawdataFilters: { dateBucket: "last_week", distributor: "", adFormat: "", size: "", template: "" },
+  });
+
+  assert.equal(replacedUrl, "/");
+  assert.equal((runtime.sandbox.sessionStorage as { getItem: (key: string) => string | null }).getItem(runtime.FRONTEND_SESSION_KEY) !== null, true);
 });
 
 test("dsp preset two_weeks_ago resolves to the previous full Monday-Sunday window", () => {

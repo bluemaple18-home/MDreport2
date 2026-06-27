@@ -269,12 +269,6 @@ export function useAppShellController() {
       const result = await runActionWithResult("ssp_media_save", { sspMediaSlots: slots });
       return result.status === "ok";
     },
-    handleSspAdGroupRefresh: async (zoneGroupId: number, date: string) => {
-      const result = await runActionWithResult("fetch_ssp_ad_group_api", {
-        sspAdGroup: { zoneGroupId, date },
-      });
-      return result.status === "ok";
-    },
     handleMonthlyP4Save: async (month: string, inputs: Record<string, number>) => {
       const result = await runActionWithResult("monthly_p4_save", { monthlyP4: { month, inputs } });
       if (result.status === "ok") {

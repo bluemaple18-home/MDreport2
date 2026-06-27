@@ -485,11 +485,6 @@ export function useRuntimeStore() {
         if (action === "monthly_p4_close") {
           payload.month = overrides?.monthlyP4?.month || "";
         }
-        if (action === "fetch_ssp_ad_group_api") {
-          payload.zone_group_id = overrides?.sspAdGroup?.zoneGroupId;
-          payload.date = overrides?.sspAdGroup?.date || state.period.weekEnd;
-        }
-
         const result = await postAction(state.ctx, payload);
         if (action === "sandbox_reset" && result.status === "ok") {
           dispatch({ type: "set_rows_json", value: "[]" });

@@ -3,6 +3,7 @@ from __future__ import annotations
 import io
 import json
 import hashlib
+import os
 import sqlite3
 import tempfile
 import threading
@@ -1153,6 +1154,24 @@ class UiShellTests(unittest.TestCase):
             self.assertEqual(float(fact_row[15]), 2.08)
             self.assertEqual(float(fact_row[16]), 8.32)
 
+    def test_ui_dispatch_rejects_external_fetch_actions_by_default(self) -> None:
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            self._make_project(root)
+            ctx = self._ctx(root, workflow="ssp")
+            with patch.dict(os.environ, {"MDREP_UI_ALLOW_EXTERNAL_FETCH": ""}, clear=False), patch("app.ui_shell._build_service") as mock_build_service:
+                with self.assertRaisesRegex(PermissionError, "disabled from UI"):
+                    dispatch_action(
+                        ctx,
+                        {
+                            "action": "fetch_ssp_ad_group_api",
+                            "workflow": "ssp",
+                            "date": "2026-05-11",
+                            "zone_group_id": 335,
+                        },
+                    )
+                mock_build_service.assert_not_called()
+
     def test_ssp_zone_group_membership_dedupes_api_zone_payload(self) -> None:
         with tempfile.TemporaryDirectory() as td:
             root = Path(td)
@@ -2200,7 +2219,7 @@ class UiShellTests(unittest.TestCase):
             thread.start()
             try:
                 host, port = server.server_address
-                query = urlencode(
+                body = json.dumps(
                     {
                         "root": str(root),
                         "manifest": "bootstrap.manifest.json",
@@ -2210,9 +2229,15 @@ class UiShellTests(unittest.TestCase):
                         "artifact_root": "artifacts",
                         "sandbox": "bad/id",
                     }
+                ).encode("utf-8")
+                request = Request(
+                    f"http://{host}:{port}/api/ssp/media-demand",
+                    data=body,
+                    headers={"Content-Type": "application/json"},
+                    method="POST",
                 )
                 with self.assertRaises(HTTPError) as exc_ctx:
-                    urlopen(f"http://{host}:{port}/api/ssp/media-demand?{query}")
+                    urlopen(request)
                 self.assertEqual(exc_ctx.exception.code, 400)
                 payload = json.loads(exc_ctx.exception.read().decode("utf-8"))
                 self.assertEqual(payload.get("status"), "error")
@@ -2349,6 +2374,122 @@ class UiShellTests(unittest.TestCase):
             self.assertEqual(len(rows), 1)
             self.assertEqual(rows[0].get("經銷商"), "IN_PERIOD_A")
             self.assertEqual((frame.get("pivot_preview") or [{}])[0].get("value"), 2)
+
+    def test_frame_endpoint_accepts_post_json_payload(self) -> None:
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            self._make_project(root)
+            ctx = self._ctx(root, workflow="dsp")
+            dispatch_action(ctx, {"action": "bootstrap"})
+            dispatch_action(
+                ctx,
+                {
+                    "action": "save",
+                    "workflow": "dsp",
+                    "rows": [
+                        self._full_row(日期時間="2026-06-15 00:00:00", 經銷商="POST_IN_PERIOD"),
+                        self._full_row(日期時間="2026-06-22 00:00:00", 經銷商="POST_OUT_PERIOD"),
+                    ],
+                },
+            )
+
+            try:
+                server = ThreadingHTTPServer(("127.0.0.1", 0), UiRequestHandler)
+            except PermissionError:
+                self.skipTest("sandbox 禁止本地 socket bind，略過 frame endpoint POST smoke")
+            thread = threading.Thread(target=server.serve_forever, daemon=True)
+            thread.start()
+            try:
+                host, port = server.server_address
+                body = json.dumps(
+                    {
+                        "root": str(root),
+                        "manifest": "bootstrap.manifest.json",
+                        "workflow": "dsp",
+                        "template_version": "v1",
+                        "rule_version": "v1",
+                        "artifact_root": "artifacts",
+                        "main_tab": "dsp_tab3",
+                        "sub_tab": "rawdata",
+                        "period_week_start": "2026-06-15",
+                        "period_week_end": "2026-06-21",
+                        "row_limit": 10,
+                    }
+                ).encode("utf-8")
+                request = Request(
+                    f"http://{host}:{port}/api/frame",
+                    data=body,
+                    headers={"Content-Type": "application/json"},
+                    method="POST",
+                )
+                with urlopen(request) as resp:
+                    payload = json.loads(resp.read().decode("utf-8"))
+                self.assertEqual(payload.get("status"), "ok")
+                result = payload.get("result") or {}
+                rows = result.get("rows") or []
+                self.assertEqual(result.get("row_count"), 1)
+                self.assertEqual(rows[0].get("經銷商"), "POST_IN_PERIOD")
+            finally:
+                server.shutdown()
+                server.server_close()
+                thread.join(timeout=2.0)
+
+    def test_legacy_get_read_endpoints_rejected_by_default(self) -> None:
+        try:
+            server = ThreadingHTTPServer(("127.0.0.1", 0), UiRequestHandler)
+        except PermissionError:
+            self.skipTest("sandbox 禁止本地 socket bind，略過 legacy GET retirement smoke")
+        thread = threading.Thread(target=server.serve_forever, daemon=True)
+        thread.start()
+        try:
+            host, port = server.server_address
+            for endpoint in ("/api/status", "/api/frame", "/api/ssp/media-demand"):
+                with self.subTest(endpoint=endpoint):
+                    with self.assertRaises(HTTPError) as exc_ctx:
+                        urlopen(f"http://{host}:{port}{endpoint}")
+                    self.assertEqual(exc_ctx.exception.code, 405)
+                    self.assertEqual(exc_ctx.exception.headers.get("Allow"), "POST")
+                    payload = json.loads(exc_ctx.exception.read().decode("utf-8"))
+                    self.assertEqual(payload.get("status"), "error")
+                    self.assertEqual(payload.get("error_code"), "LEGACY_GET_READS_DISABLED")
+        finally:
+            server.shutdown()
+            server.server_close()
+            thread.join(timeout=2.0)
+
+    def test_legacy_get_read_endpoint_requires_explicit_env_flag(self) -> None:
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            self._make_project(root)
+            ctx = self._ctx(root, workflow="dsp")
+            dispatch_action(ctx, {"action": "bootstrap"})
+            try:
+                server = ThreadingHTTPServer(("127.0.0.1", 0), UiRequestHandler)
+            except PermissionError:
+                self.skipTest("sandbox 禁止本地 socket bind，略過 legacy GET flag smoke")
+            thread = threading.Thread(target=server.serve_forever, daemon=True)
+            thread.start()
+            try:
+                host, port = server.server_address
+                query = urlencode(
+                    {
+                        "root": str(root),
+                        "manifest": "bootstrap.manifest.json",
+                        "workflow": "dsp",
+                        "template_version": "v1",
+                        "rule_version": "v1",
+                        "artifact_root": "artifacts",
+                    }
+                )
+                with patch.dict(os.environ, {"MDREP_UI_ALLOW_LEGACY_GET_READS": "1"}, clear=False):
+                    with urlopen(f"http://{host}:{port}/api/status?{query}") as resp:
+                        payload = json.loads(resp.read().decode("utf-8"))
+                self.assertEqual(payload.get("status"), "ok")
+                self.assertEqual((payload.get("result") or {}).get("workflow"), "dsp")
+            finally:
+                server.shutdown()
+                server.server_close()
+                thread.join(timeout=2.0)
 
     def test_ssp_frame_empty_selected_period_falls_back_to_latest_day(self) -> None:
         with tempfile.TemporaryDirectory() as td:
@@ -3434,7 +3575,7 @@ class UiShellTests(unittest.TestCase):
                         date_bucket.select_option("last_week")
                         page.wait_for_timeout(120)
                         page.get_by_role("button", name="展開詳細").click()
-                        with page.expect_response(lambda resp: resp.request.method == "GET" and "/api/frame" in resp.url):
+                        with page.expect_response(lambda resp: resp.request.method == "POST" and "/api/frame" in resp.url):
                             page.get_by_role("button", name="Refresh Frame").click()
                         page.wait_for_function(
                             """() => {
@@ -3497,10 +3638,14 @@ class UiShellTests(unittest.TestCase):
                         expected_value = str(first_update.get("value"))
                         frame_payload = page.evaluate(
                             """async ({root, manifest}) => {
-                              const q = new URLSearchParams({
+                              const payload = {
                                 root, manifest, workflow: "dsp", template_version: "v1", rule_version: "v1", artifact_root: "artifacts"
+                              };
+                              const resp = await fetch("/api/frame", {
+                                method: "POST",
+                                headers: {"Content-Type": "application/json"},
+                                body: JSON.stringify(payload),
                               });
-                              const resp = await fetch(`/api/frame?${q.toString()}`);
                               return await resp.json();
                             }""",
                             {"root": str(root), "manifest": "bootstrap.manifest.json"},
@@ -3529,10 +3674,14 @@ class UiShellTests(unittest.TestCase):
                         )
                         modify_status_payload = page.evaluate(
                             """async ({root, manifest}) => {
-                              const q = new URLSearchParams({
+                              const payload = {
                                 root, manifest, workflow: "dsp", template_version: "v1", rule_version: "v1", artifact_root: "artifacts"
+                              };
+                              const resp = await fetch("/api/status", {
+                                method: "POST",
+                                headers: {"Content-Type": "application/json"},
+                                body: JSON.stringify(payload),
                               });
-                              const resp = await fetch(`/api/status?${q.toString()}`);
                               return await resp.json();
                             }""",
                             {"root": str(root), "manifest": "bootstrap.manifest.json"},
@@ -3547,13 +3696,13 @@ class UiShellTests(unittest.TestCase):
                         self.assertFalse(page.is_visible("text=Runtime Actions"))
                         page.get_by_role("button", name="展開詳細").click()
                         self.assertTrue(page.is_visible("text=Runtime Actions"))
-                        with page.expect_response(lambda resp: resp.request.method == "GET" and "/api/status?" in resp.url) as refresh_status_resp:
+                        with page.expect_response(lambda resp: resp.request.method == "POST" and "/api/status" in resp.url) as refresh_status_resp:
                             page.get_by_role("button", name="Refresh Status").click()
                         refresh_status_payload = refresh_status_resp.value.json()
                         self.assertEqual(refresh_status_payload.get("status"), "ok")
                         self.assertIn("result", refresh_status_payload)
                         self.assertIn("recent", refresh_status_payload["result"])
-                        with page.expect_response(lambda resp: resp.request.method == "GET" and "/api/frame?" in resp.url) as refresh_frame_resp:
+                        with page.expect_response(lambda resp: resp.request.method == "POST" and "/api/frame" in resp.url) as refresh_frame_resp:
                             page.get_by_role("button", name="Refresh Frame").click()
                         refresh_frame_payload = refresh_frame_resp.value.json()
                         self.assertEqual(refresh_frame_payload.get("status"), "ok")
@@ -3642,15 +3791,19 @@ class UiShellTests(unittest.TestCase):
                         self.assertTrue(delivery_run_id)
                         delivery_status_payload = page.evaluate(
                             """async ({root, manifest}) => {
-                              const params = new URLSearchParams({
+                              const payload = {
                                 root,
                                 manifest,
                                 workflow: "dsp",
                                 template_version: "v1",
                                 rule_version: "v1",
                                 artifact_root: "artifacts",
+                              };
+                              const resp = await fetch("/api/status", {
+                                method: "POST",
+                                headers: {"Content-Type": "application/json"},
+                                body: JSON.stringify(payload),
                               });
-                              const resp = await fetch(`/api/status?${params.toString()}`);
                               return await resp.json();
                             }""",
                             {"root": str(root), "manifest": "bootstrap.manifest.json"},
@@ -3663,15 +3816,19 @@ class UiShellTests(unittest.TestCase):
                         )
                         delivery_frame_payload = page.evaluate(
                             """async ({root, manifest}) => {
-                              const params = new URLSearchParams({
+                              const payload = {
                                 root,
                                 manifest,
                                 workflow: "dsp",
                                 template_version: "v1",
                                 rule_version: "v1",
                                 artifact_root: "artifacts",
+                              };
+                              const resp = await fetch("/api/frame", {
+                                method: "POST",
+                                headers: {"Content-Type": "application/json"},
+                                body: JSON.stringify(payload),
                               });
-                              const resp = await fetch(`/api/frame?${params.toString()}`);
                               return await resp.json();
                             }""",
                             {"root": str(root), "manifest": "bootstrap.manifest.json"},
@@ -3795,10 +3952,14 @@ class UiShellTests(unittest.TestCase):
                         self.assertIn(f"run_id: {export_run_id}", export_result_workspace.inner_text())
                         export_frame_payload = page.evaluate(
                             """async ({root, manifest}) => {
-                              const q = new URLSearchParams({
+                              const payload = {
                                 root, manifest, workflow: "dsp", template_version: "v1", rule_version: "v1", artifact_root: "artifacts"
+                              };
+                              const resp = await fetch("/api/frame", {
+                                method: "POST",
+                                headers: {"Content-Type": "application/json"},
+                                body: JSON.stringify(payload),
                               });
-                              const resp = await fetch(`/api/frame?${q.toString()}`);
                               return await resp.json();
                             }""",
                             {"root": str(root), "manifest": "bootstrap.manifest.json"},
@@ -3863,15 +4024,19 @@ class UiShellTests(unittest.TestCase):
                         page.locator("[data-testid='sub-tab-overview']").wait_for(state="visible")
                         relocked_status_payload = page.evaluate(
                             """async ({root, manifest}) => {
-                              const params = new URLSearchParams({
+                              const payload = {
                                 root,
                                 manifest,
                                 workflow: "dsp",
                                 template_version: "v1",
                                 rule_version: "v1",
                                 artifact_root: "artifacts",
+                              };
+                              const resp = await fetch("/api/status", {
+                                method: "POST",
+                                headers: {"Content-Type": "application/json"},
+                                body: JSON.stringify(payload),
                               });
-                              const resp = await fetch(`/api/status?${params.toString()}`);
                               return await resp.json();
                             }""",
                             {"root": str(root), "manifest": "bootstrap.manifest.json"},
@@ -3949,8 +4114,8 @@ class UiShellTests(unittest.TestCase):
                         self.assertEqual(page.locator("[data-testid='ssp-media-category-文中320x480']").count(), 1)
                         self.assertEqual(page.locator("[data-testid='ssp-anomaly-visibility-mode']").count(), 0)
 
-                        page.wait_for_function("() => window.location.search.includes('main_tab=ssp_media_demand')")
-                        self.assertIn("main_tab=ssp_media_demand", page.url)
+                        page.wait_for_function("() => window.location.search === ''")
+                        self.assertNotIn("main_tab=ssp_media_demand", page.url)
                         self.assertNotIn("sub_tab=", page.url)
                         runtime_strip_text = page.locator(".workbench-runtime-strip").inner_text()
                         self.assertIn("main: ssp_media_demand", runtime_strip_text)
@@ -4017,10 +4182,14 @@ class UiShellTests(unittest.TestCase):
 
                         status_payload = page.evaluate(
                             """async ({root, manifest}) => {
-                              const q = new URLSearchParams({
+                              const payload = {
                                 root, manifest, workflow: "dsp", template_version: "v1", rule_version: "v1", artifact_root: "artifacts"
+                              };
+                              const resp = await fetch("/api/status", {
+                                method: "POST",
+                                headers: {"Content-Type": "application/json"},
+                                body: JSON.stringify(payload),
                               });
-                              const resp = await fetch(`/api/status?${q.toString()}`);
                               return await resp.json();
                             }""",
                             {"root": str(root), "manifest": "bootstrap.manifest.json"},
@@ -4145,11 +4314,14 @@ class UiShellTests(unittest.TestCase):
                     context = browser.new_context(viewport={"width": 1440, "height": 1000}, accept_downloads=True)
                     page = context.new_page()
                     try:
-                        with page.expect_response(lambda resp: resp.request.method == "GET" and "/api/frame?" in resp.url) as frame_resp:
+                        with page.expect_response(lambda resp: resp.request.method == "POST" and "/api/frame" in resp.url) as frame_resp:
                             page.goto(f"{base_url}/?{query}", wait_until="domcontentloaded")
-                        frame_url_query = parse_qs(urlparse(frame_resp.value.url).query)
-                        self.assertEqual(frame_url_query.get("period_week_start", [""])[0], "2026-05-04")
-                        self.assertEqual(frame_url_query.get("period_week_end", [""])[0], "2026-05-10")
+                        frame_request_payload = frame_resp.value.request.post_data_json
+                        if callable(frame_request_payload):
+                            frame_request_payload = frame_request_payload()
+                        self.assertIsInstance(frame_request_payload, dict)
+                        self.assertEqual(frame_request_payload.get("period_week_start"), "2026-05-04")
+                        self.assertEqual(frame_request_payload.get("period_week_end"), "2026-05-10")
                         frame_payload = frame_resp.value.json()
                         self.assertEqual(frame_payload.get("status"), "ok")
                         page.locator("[data-testid='action-export']").wait_for(state="visible")
@@ -4384,8 +4556,13 @@ class UiShellTests(unittest.TestCase):
                         page.locator("[data-testid='main-tab-monthly-p4']").wait_for(state="visible")
                         page.get_by_role("heading", name="P4(J) 資料維護").wait_for(state="visible")
                         self.assertEqual(page.get_by_text("月報 P4(J) 尚未載入。").count(), 0)
-                        with page.expect_response(lambda resp: resp.request.method == "GET" and "/api/frame?" in resp.url and "main_tab=monthly_charts" in resp.url) as frame_resp:
+                        with page.expect_response(lambda resp: resp.request.method == "POST" and "/api/frame" in resp.url) as frame_resp:
                             page.locator("[data-testid='main-tab-monthly-charts']").click()
+                        frame_request_payload = frame_resp.value.request.post_data_json
+                        if callable(frame_request_payload):
+                            frame_request_payload = frame_request_payload()
+                        self.assertIsInstance(frame_request_payload, dict)
+                        self.assertEqual(frame_request_payload.get("main_tab"), "monthly_charts")
                         frame_payload = frame_resp.value.json()
                         self.assertEqual(frame_payload.get("status"), "ok")
                         self.assertIn("monthly_charts", frame_payload.get("result") or {})

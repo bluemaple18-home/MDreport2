@@ -610,37 +610,7 @@ export function restorePersistedState(): PersistedState {
 export function persistState(state: PersistedState): void {
   sessionStorage.setItem(FRONTEND_SESSION_KEY, JSON.stringify(state));
 
-  const params = new URLSearchParams(window.location.search);
-  params.set(QUERY_KEYS.root, state.ctx.root);
-  params.set(QUERY_KEYS.env, state.ctx.env);
-  params.set(QUERY_KEYS.manifest, state.ctx.manifest);
-  params.set(QUERY_KEYS.workflow, state.route.workflow);
-  params.set(QUERY_KEYS.templateVersion, state.ctx.template_version);
-  params.set(QUERY_KEYS.ruleVersion, state.ctx.rule_version);
-  params.set(QUERY_KEYS.artifactRoot, state.ctx.artifact_root);
-  if (state.ctx.sandbox) {
-    params.set(QUERY_KEYS.sandbox, state.ctx.sandbox);
-  } else {
-    params.delete(QUERY_KEYS.sandbox);
-  }
-  params.set(QUERY_KEYS.mainTab, state.route.mainTab);
-  if (getSubTabOptions(state.route.mainTab).length === 0) {
-    params.delete(QUERY_KEYS.subTab);
-  } else {
-    params.set(QUERY_KEYS.subTab, state.route.subTab);
-  }
-  params.set(QUERY_KEYS.periodPreset, state.period.preset);
-  params.set(QUERY_KEYS.periodWeekStart, state.period.weekStart);
-  params.set(QUERY_KEYS.periodWeekEnd, state.period.weekEnd);
-  params.set(QUERY_KEYS.rowFilter, state.rowFilter);
-  if (state.route.subTab === "rawdata") {
-    params.set(QUERY_KEYS.rowLimit, String(state.rowLimit));
-  } else {
-    params.delete(QUERY_KEYS.rowLimit);
-  }
-  const query = params.toString();
-  const nextUrl = `${window.location.pathname}${query ? `?${query}` : ""}`;
-  window.history.replaceState(null, "", nextUrl);
+  window.history.replaceState(null, "", window.location.pathname);
 }
 
 export function updatePeriodPreset(current: PeriodState, preset: PeriodPreset): PeriodState {
