@@ -1,0 +1,147 @@
+{
+  "schema_version": "team_summary/v1",
+  "team_id": "mdreport",
+  "team_name": "MDreport Team",
+  "project_team": true,
+  "bot_count_status": "known",
+  "true_runner_count": 2,
+  "owner_bot_count": 2,
+  "formal_agent_count": 4,
+  "bot_count_note": "MDreport has 2 owner bots: the UI/runtime shell and the daily data fetch pipeline. CLI commands, gates, CodeGraph sync, and UI tabs are tools, gates, or visual workflow surfaces rather than owner bots.",
+  "true_runners": [
+    {
+      "id": "mdreport-ui-shell",
+      "label": "Runtime UI Shell",
+      "entry_command": "app/ui_shell.py --host 0.0.0.0 --port 8510",
+      "launchd_label": "com.mattkuo.mdreport.ui-shell",
+      "evidence_paths": [
+        "deploy/com.mattkuo.mdreport.ui-shell.plist",
+        "app/ui_shell.py",
+        "logs/ui_shell.out.log",
+        "logs/ui_shell.err.log"
+      ],
+      "failure_boundary": [
+        "launchd RunAtLoad",
+        "launchd KeepAlive",
+        "runtime API error responses",
+        "sandbox action lock",
+        "stdout/stderr logs"
+      ]
+    },
+    {
+      "id": "mdreport-daily-fetch",
+      "label": "Daily Data Fetch",
+      "entry_command": "scripts/fetch_previous_day.sh",
+      "launchd_label": "com.mattkuo.mdreport.daily-fetch",
+      "evidence_paths": [
+        "deploy/com.mattkuo.mdreport.daily-fetch.plist",
+        "scripts/fetch_previous_day.sh",
+        "logs/daily_fetch/latest.log"
+      ],
+      "failure_boundary": [
+        "launchd schedule",
+        "daily fetch lock directory",
+        "per-run task file",
+        "per-run log",
+        "latest.log",
+        "exit status"
+      ]
+    }
+  ],
+  "formal_cards": [
+    {
+      "id": "mdreport-ui-shell",
+      "type": "owner_runner",
+      "label": "Runtime UI Shell"
+    },
+    {
+      "id": "mdreport-daily-fetch",
+      "type": "owner_runner",
+      "label": "Daily Data Fetch"
+    },
+    {
+      "id": "mdreport-runtime-cli",
+      "type": "tool_card",
+      "label": "Runtime Contract / CLI Harness",
+      "entry_command": "app/main.py"
+    },
+    {
+      "id": "mdreport-evidence-summary",
+      "type": "gate_status_card",
+      "label": "Evidence / Acceptance Summary"
+    }
+  ],
+  "gates": [
+    "bootstrap",
+    "health",
+    "strict_acceptance_gate",
+    "runtime status summary"
+  ],
+  "tools": [
+    "app/main.py",
+    "scripts/codegraph_sync_on_change.sh",
+    "scripts/smoke_bootstrap.sh",
+    "scripts/service_ops.sh",
+    "scripts/start_lan.sh"
+  ],
+  "visual_only": [
+    "DSP workflow",
+    "SSP workflow",
+    "Monthly workflow",
+    "Overview workspace",
+    "Rawdata workspace",
+    "Pivot workspace",
+    "Result workspace",
+    "DSP Tab4",
+    "SSP media demand",
+    "SSP ad group monitor",
+    "SSP padding parity",
+    "Monthly P4",
+    "Monthly charts"
+  ],
+  "runtime_flows": [
+    {
+      "id": "ui_shell",
+      "entry_command": "app/ui_shell.py --host 0.0.0.0 --port 8510",
+      "status_sources": [
+        "/api/status",
+        "/api/frame",
+        "/api/action",
+        "logs/ui_shell.out.log",
+        "logs/ui_shell.err.log"
+      ]
+    },
+    {
+      "id": "daily_fetch",
+      "entry_command": "scripts/fetch_previous_day.sh",
+      "status_sources": [
+        "logs/daily_fetch/latest.log",
+        "logs/daily_fetch/daily_fetch_<stamp>.log",
+        "logs/daily_fetch/tasks_<stamp>.tsv",
+        "logs/daily_fetch/launchd.out.log",
+        "logs/daily_fetch/launchd.err.log"
+      ]
+    },
+    {
+      "id": "cli_harness",
+      "entry_command": "app/main.py",
+      "status_sources": [
+        "CLI JSON stdout",
+        "SQLite run_log",
+        "SQLite audit_log",
+        "SQLite publish_runs",
+        "SQLite evidence_index"
+      ]
+    }
+  ],
+  "status_sources": [
+    "app/ui_shell.py /api/status",
+    "SQLite run_log",
+    "SQLite audit_log",
+    "SQLite publish_runs",
+    "SQLite evidence_index",
+    "logs/daily_fetch/latest.log",
+    "launchd labels com.mattkuo.mdreport.ui-shell and com.mattkuo.mdreport.daily-fetch"
+  ],
+  "next_action": "Update ai-core config/teams/mdreport.yaml to bot_count_status=known, true_runner_count=2, owner_bot_count=2, formal_agent_count=4 after reviewing this card."
+}
