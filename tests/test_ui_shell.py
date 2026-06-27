@@ -302,15 +302,17 @@ class UiShellTests(unittest.TestCase):
         finally:
             wb.close()
 
-    def _ctx(self, root: Path, workflow: str = "dsp") -> UiContext:
+    def _ctx(self, root: Path, workflow: str = "dsp", runtime_env: str = "prod") -> UiContext:
+        manifest_rel = "bootstrap.test.manifest.json" if runtime_env == "test" else "bootstrap.manifest.json"
+        artifact_root = "artifacts_test" if runtime_env == "test" else "artifacts"
         return UiContext(
             root=root,
-            runtime_env="prod",
-            manifest_rel="bootstrap.manifest.json",
+            runtime_env=runtime_env,
+            manifest_rel=manifest_rel,
             workflow=workflow,
             template_version="v1",
             rule_version="v1",
-            artifact_root=(root / "artifacts").resolve(),
+            artifact_root=(root / artifact_root).resolve(),
         )
 
     def _run_cli_json(self, argv: list[str]) -> tuple[int, dict]:
@@ -1645,7 +1647,7 @@ class UiShellTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as td:
             root = Path(td)
             self._make_project(root)
-            prod_ctx = self._ctx(root)
+            prod_ctx = self._ctx(root, runtime_env="test")
             dispatch_action(prod_ctx, {"action": "bootstrap"})
             dispatch_action(prod_ctx, {"action": "save", "rows": [self._full_row(最終經銷商="BASELINE")]})
             prepare_out = dispatch_action(prod_ctx, {"action": "sandbox_prepare"})
@@ -1653,8 +1655,8 @@ class UiShellTests(unittest.TestCase):
 
             sandbox_ctx = ui_shell_module._resolve_ui_context(
                 root=root,
-                runtime_env_raw="",
-                manifest_raw="",
+                runtime_env_raw="test",
+                manifest_raw="bootstrap.test.manifest.json",
                 artifact_root_raw="",
                 sandbox_raw="case-151",
                 workflow="dsp",
@@ -1663,7 +1665,7 @@ class UiShellTests(unittest.TestCase):
             )
 
             self.assertEqual(sandbox_ctx.sandbox_id, "case-151")
-            self.assertEqual(sandbox_ctx.db_path, (root / "data_sandbox" / "case-151" / "mdrep.sqlite").resolve())
+            self.assertEqual(sandbox_ctx.db_path, (root / "data_sandbox" / "case-151" / "mdrep.test.sqlite").resolve())
             self.assertEqual(sandbox_ctx.artifact_root, (root / "artifacts_sandbox" / "case-151").resolve())
             self.assertTrue((sandbox_ctx.db_path or Path("")).exists())
 
@@ -1685,19 +1687,46 @@ class UiShellTests(unittest.TestCase):
             reset_frame = collect_workflow_frame(sandbox_ctx)
             self.assertEqual(reset_frame["rows"][0]["最終經銷商"], "BASELINE")
 
+    def test_prod_sandbox_prepare_is_disabled_by_default(self) -> None:
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            self._make_project(root)
+            ctx = self._ctx(root)
+            dispatch_action(ctx, {"action": "bootstrap"})
+
+            with self.assertRaises(PermissionError):
+                dispatch_action(ctx, {"action": "sandbox_prepare"})
+
+    def test_prod_sandbox_context_is_disabled_by_default(self) -> None:
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            self._make_project(root)
+
+            with self.assertRaises(PermissionError):
+                ui_shell_module._resolve_ui_context(
+                    root=root,
+                    runtime_env_raw="",
+                    manifest_raw="",
+                    artifact_root_raw="",
+                    sandbox_raw="case-151",
+                    workflow="dsp",
+                    template_version="v1",
+                    rule_version="v1",
+                )
+
     def test_sandbox_reset_uses_immutable_baseline_snapshot(self) -> None:
         with tempfile.TemporaryDirectory() as td:
             root = Path(td)
             self._make_project(root)
-            prod_ctx = self._ctx(root)
+            prod_ctx = self._ctx(root, runtime_env="test")
             dispatch_action(prod_ctx, {"action": "bootstrap"})
             dispatch_action(prod_ctx, {"action": "save", "rows": [self._full_row(最終經銷商="BASELINE")]})
             dispatch_action(prod_ctx, {"action": "sandbox_prepare"})
 
             sandbox_ctx = ui_shell_module._resolve_ui_context(
                 root=root,
-                runtime_env_raw="",
-                manifest_raw="",
+                runtime_env_raw="test",
+                manifest_raw="bootstrap.test.manifest.json",
                 artifact_root_raw="",
                 sandbox_raw="fresh",
                 workflow="dsp",
@@ -1716,7 +1745,7 @@ class UiShellTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as td:
             root = Path(td)
             self._make_project(root)
-            prod_ctx = self._ctx(root)
+            prod_ctx = self._ctx(root, runtime_env="test")
             dispatch_action(prod_ctx, {"action": "bootstrap"})
             dispatch_action(prod_ctx, {"action": "save", "rows": [self._full_row(最終經銷商="BASELINE")]})
             dispatch_action(prod_ctx, {"action": "sandbox_prepare"})
@@ -1737,8 +1766,8 @@ class UiShellTests(unittest.TestCase):
 
             sandbox_ctx = ui_shell_module._resolve_ui_context(
                 root=root,
-                runtime_env_raw="",
-                manifest_raw="",
+                runtime_env_raw="test",
+                manifest_raw="bootstrap.test.manifest.json",
                 artifact_root_raw="",
                 sandbox_raw="force-check",
                 workflow="dsp",
@@ -1752,13 +1781,13 @@ class UiShellTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as td:
             root = Path(td)
             self._make_project(root)
-            prod_ctx = self._ctx(root)
+            prod_ctx = self._ctx(root, runtime_env="test")
 
             with self.assertRaises(FileNotFoundError):
                 ui_shell_module._resolve_ui_context(
                     root=root,
-                    runtime_env_raw="",
-                    manifest_raw="",
+                    runtime_env_raw="test",
+                    manifest_raw="bootstrap.test.manifest.json",
                     artifact_root_raw="",
                     sandbox_raw="fresh",
                     workflow="dsp",
@@ -1774,15 +1803,15 @@ class UiShellTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as td:
             root = Path(td)
             self._make_project(root)
-            prod_ctx = self._ctx(root)
+            prod_ctx = self._ctx(root, runtime_env="test")
             dispatch_action(prod_ctx, {"action": "bootstrap"})
             dispatch_action(prod_ctx, {"action": "save", "rows": [self._full_row(最終經銷商="BASELINE")]})
 
             with self.assertRaises(ValueError):
                 ui_shell_module._resolve_ui_context(
                     root=root,
-                    runtime_env_raw="",
-                    manifest_raw="",
+                    runtime_env_raw="test",
+                    manifest_raw="bootstrap.test.manifest.json",
                     artifact_root_raw="",
                     sandbox_raw="qa/01",
                     workflow="dsp",
@@ -1803,14 +1832,14 @@ class UiShellTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as td:
             root = Path(td)
             self._make_project(root)
-            prod_ctx = self._ctx(root)
+            prod_ctx = self._ctx(root, runtime_env="test")
             dispatch_action(prod_ctx, {"action": "bootstrap"})
             dispatch_action(prod_ctx, {"action": "save", "rows": [self._full_row(最終經銷商="BASELINE")]})
             dispatch_action(prod_ctx, {"action": "sandbox_prepare"})
             sandbox_a = ui_shell_module._resolve_ui_context(
                 root=root,
-                runtime_env_raw="",
-                manifest_raw="",
+                runtime_env_raw="test",
+                manifest_raw="bootstrap.test.manifest.json",
                 artifact_root_raw="",
                 sandbox_raw="qa-a",
                 workflow="dsp",
@@ -1819,8 +1848,8 @@ class UiShellTests(unittest.TestCase):
             )
             sandbox_b = ui_shell_module._resolve_ui_context(
                 root=root,
-                runtime_env_raw="",
-                manifest_raw="",
+                runtime_env_raw="test",
+                manifest_raw="bootstrap.test.manifest.json",
                 artifact_root_raw="",
                 sandbox_raw="qa-b",
                 workflow="dsp",
@@ -2108,7 +2137,7 @@ class UiShellTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as td:
             root = Path(td)
             self._make_project(root)
-            prod_ctx = self._ctx(root)
+            prod_ctx = self._ctx(root, runtime_env="test")
             dispatch_action(prod_ctx, {"action": "bootstrap"})
             dispatch_action(prod_ctx, {"action": "save", "rows": [self._full_row(最終經銷商="BASELINE")]})
 
@@ -2126,7 +2155,8 @@ class UiShellTests(unittest.TestCase):
                         {
                             "action": "sandbox_prepare",
                             "root": str(root),
-                            "manifest": "bootstrap.manifest.json",
+                            "env": "test",
+                            "manifest": "bootstrap.test.manifest.json",
                             "workflow": "dsp",
                             "template_version": "v1",
                             "rule_version": "v1",
@@ -2144,8 +2174,8 @@ class UiShellTests(unittest.TestCase):
 
                 sandbox_ctx = ui_shell_module._resolve_ui_context(
                     root=root,
-                    runtime_env_raw="",
-                    manifest_raw="",
+                    runtime_env_raw="test",
+                    manifest_raw="bootstrap.test.manifest.json",
                     artifact_root_raw="",
                     sandbox_raw="fresh-link",
                     workflow="dsp",

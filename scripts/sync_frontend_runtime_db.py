@@ -96,12 +96,12 @@ def _refresh_db_preserving_personal_tables(source: Path, target: Path) -> None:
 
 
 def _build_parser() -> argparse.ArgumentParser:
-    parser = argparse.ArgumentParser(description="Sync live runtime DB to frontend test/sandbox DBs")
+    parser = argparse.ArgumentParser(description="Sync live runtime DB to frontend test DBs; sandbox copies are opt-in")
     parser.add_argument("--root", default=".")
     parser.add_argument("--sandbox", action="append", default=[])
     parser.add_argument("--target-env", choices=["test", "prod", "both"], default="test")
     parser.add_argument("--sandbox-refresh-mode", choices=["preserve-personal", "replace", "skip-existing"], default="preserve-personal")
-    parser.add_argument("--include-baseline", action=argparse.BooleanOptionalAction, default=True)
+    parser.add_argument("--include-baseline", action=argparse.BooleanOptionalAction, default=False)
     return parser
 
 

@@ -122,6 +122,11 @@ def _normalize_sandbox_id(raw: object) -> str:
     return sandbox_id
 
 
+def _ensure_sandbox_feature_enabled(feature_flags: dict[str, bool]) -> None:
+    if not feature_flags.get("enable_test_hooks", False):
+        raise PermissionError("sandbox disabled: enable_test_hooks required")
+
+
 def _filter_rows_by_date_range(
     rows: list[dict[str, Any]],
     *,
@@ -436,6 +441,7 @@ def _resolve_ui_context(
     artifact_scope_root = cfg.artifact_root
     effective_artifact_root_raw = artifact_root_raw
     if sandbox_id:
+        _ensure_sandbox_feature_enabled(cfg.feature_flags)
         baseline_db_path = _resolve_sandbox_baseline_db_path(
             root=root,
             runtime_env=cfg.runtime_env,
@@ -944,6 +950,7 @@ def dispatch_action(ctx: UiContext, payload: dict[str, Any]) -> dict[str, Any]:
     sub_tab = str(payload.get("sub_tab") or "")
 
     if action == "sandbox_prepare":
+        _ensure_sandbox_feature_enabled(get_feature_flags(ctx.root, ctx.manifest_rel, ctx.runtime_env))
         return _prepare_sandbox_baseline_snapshot(
             root=ctx.root,
             manifest_rel=ctx.manifest_rel,

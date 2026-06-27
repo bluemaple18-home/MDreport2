@@ -139,10 +139,16 @@ STATUS=0
         ;;
       *)
         sandbox_args=()
-        for sandbox_id in ${MDREP_FRONTEND_SYNC_SANDBOXES:-matt WEN Charlotte Nathan}; do
+        baseline_args=(--no-include-baseline)
+        for sandbox_id in ${MDREP_FRONTEND_SYNC_SANDBOXES:-}; do
           sandbox_args+=(--sandbox "${sandbox_id}")
         done
-        "${PYTHON_CMD[@]}" "${ROOT_DIR}/scripts/sync_frontend_runtime_db.py" --root "${ROOT_DIR}" "${sandbox_args[@]}"
+        case "${MDREP_FRONTEND_SYNC_INCLUDE_BASELINE:-0}" in
+          1|true|True|TRUE|yes|Yes|YES|on|On|ON|enabled|Enabled|ENABLED)
+            baseline_args=(--include-baseline)
+            ;;
+        esac
+        "${PYTHON_CMD[@]}" "${ROOT_DIR}/scripts/sync_frontend_runtime_db.py" --root "${ROOT_DIR}" "${baseline_args[@]}" "${sandbox_args[@]}"
         ;;
     esac
   else
