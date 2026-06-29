@@ -2,10 +2,17 @@ export type SspParitySupplierAnomaly = {
   anomalyDayCount: number;
   anomalySiteCount: number;
   latestDateAnomaly: boolean;
+  latest7DayImpressions: number;
 };
+
+export const MIN_SUPPLIER_7D_IMPRESSIONS = 100000;
 
 export function isSupplierLevelAnomaly(summary: SspParitySupplierAnomaly): boolean {
   return summary.latestDateAnomaly;
+}
+
+export function meetsSupplierAnomalyListImpressionFloor(summary: SspParitySupplierAnomaly): boolean {
+  return summary.latest7DayImpressions >= MIN_SUPPLIER_7D_IMPRESSIONS;
 }
 
 export function isLatestDateAnomaly(

@@ -10,6 +10,8 @@ import {
   isAsciiDigitInput,
   isLatestDateAnomaly,
   isSupplierLevelAnomaly,
+  meetsSupplierAnomalyListImpressionFloor,
+  MIN_SUPPLIER_7D_IMPRESSIONS,
   normalizeAsciiDigitInput,
 } from "./sspParityRules";
 
@@ -65,6 +67,7 @@ type SupplierSummary = {
   latestAnomalyReasons: AnomalyReason[];
   latestDodDeltaRequests: number;
   latestRequests: number;
+  latest7DayImpressions: number;
   dailyMetrics: Record<string, DailyMetric>;
   anomalyDates: Record<string, boolean>;
   performanceAnomalyDates: Record<string, Record<TrendMetricKey, boolean>>;
@@ -109,6 +112,7 @@ const PERFORMANCE_DOD_THRESHOLD_PERCENT = 100;
 const PERFORMANCE_MIN_IMPRESSIONS = 1000;
 const SUPPLIER_REQUEST_WINDOW_DAYS = 15;
 const SUPPLIER_MIN_WINDOW_REQUESTS = 10000;
+const SUPPLIER_IMPRESSION_WINDOW_DAYS = 7;
 const SITE_CONTRIBUTION_FOLD_THRESHOLD_PERCENT = 10;
 const DAILY_TABLE_SUPPLIER_COL_WIDTH = 240;
 const DAILY_TABLE_METRIC_COL_WIDTH = 96;
@@ -819,6 +823,7 @@ export function SspParityWorkspace({ rows, excludingPaddingRows, paddingScope, w
     const dateKeysDesc = [...dateKeysAsc].reverse();
     const latestDate = dateKeysAsc.length > 0 ? dateKeysAsc[dateKeysAsc.length - 1] : "n/a";
     const requestEligibilityDates = dateKeysAsc.slice(-SUPPLIER_REQUEST_WINDOW_DAYS);
+    const impressionEligibilityDates = dateKeysAsc.slice(-SUPPLIER_IMPRESSION_WINDOW_DAYS);
 
     const supplierSummaries: SupplierSummary[] = Array.from(supplierDaily.entries()).map(([supplier, dailyMap]) => {
       const dailyMetrics: Record<string, DailyMetric> = {};
@@ -859,6 +864,10 @@ export function SspParityWorkspace({ rows, excludingPaddingRows, paddingScope, w
       const latestSupplierRequests = dailyMetrics[latestDate]?.requests ?? 0;
       const windowRequestTotal = requestEligibilityDates.reduce(
         (total, date) => total + (dailyMetrics[date]?.requests ?? 0),
+        0,
+      );
+      const latest7DayImpressions = impressionEligibilityDates.reduce(
+        (total, date) => total + (dailyMetrics[date]?.impressions ?? 0),
         0,
       );
 
@@ -929,6 +938,7 @@ export function SspParityWorkspace({ rows, excludingPaddingRows, paddingScope, w
         latestAnomalyReasons,
         latestDodDeltaRequests,
         latestRequests: latestSupplierRequests,
+        latest7DayImpressions,
         dailyMetrics,
         anomalyDates,
         performanceAnomalyDates,
@@ -988,11 +998,16 @@ export function SspParityWorkspace({ rows, excludingPaddingRows, paddingScope, w
     () => {
       if (dailyTableMode === "traffic") {
         return sortTrafficAnomalySuppliers(
-          filteredSuppliers.filter((supplier) => supplier.latestRequestAnomaly),
+          filteredSuppliers.filter((supplier) => (
+            supplier.latestRequestAnomaly && meetsSupplierAnomalyListImpressionFloor(supplier)
+          )),
         );
       }
       return sortPerformanceAnomalySuppliers(
-        filteredSuppliers.filter((supplier) => hasLatestPerformanceAnomaly(supplier, anomalyWorkbench.latestDate)),
+        filteredSuppliers.filter((supplier) => (
+          hasLatestPerformanceAnomaly(supplier, anomalyWorkbench.latestDate)
+            && meetsSupplierAnomalyListImpressionFloor(supplier)
+        )),
         anomalyWorkbench.latestDate,
       );
     },
@@ -1177,173 +1192,6 @@ export function SspParityWorkspace({ rows, excludingPaddingRows, paddingScope, w
             </div>
           </Panel>
 
-          <Panel title="每日總表" subtitle="主視圖：供應商按最新請求數排序，日期由新到舊。">
-            <div className="ssp-anomaly-daily-toolbar">
-              <span>表格欄位</span>
-              <div className="ssp-anomaly-table-switch" data-testid="ssp-anomaly-daily-table-mode-switch">
-                {DAILY_TABLE_MODES.map((mode) => (
-                  <button
-                    key={mode.key}
-                    type="button"
-                    className={dailyTableMode === mode.key ? "active" : ""}
-                    onClick={() => setDailyTableMode(mode.key)}
-                  >
-                    {mode.label}
-                  </button>
-                ))}
-              </div>
-            </div>
-            <div className="ssp-anomaly-daily-meta">
-              <span>顯示 12 列視窗（含表頭）</span>
-              <span>欄位: {dailyTableMode === "performance" ? "CPC / CPM / CTR" : "請求 / 曝光 / FR"}</span>
-              <span>請求異常: {formatNumber(dodThresholdMillion)} 萬</span>
-              <span>成效異常: {formatNumber(performanceDodThresholdPercent)}%</span>
-              <span>供應商門檻: 15天請求 &gt; {formatNumber(SUPPLIER_MIN_WINDOW_REQUESTS)}</span>
-              <span>{selectedPaddingScope === "excluding_padding" ? "請求含墊檔 / 成效不含墊檔" : "含墊檔"}: {formatNumber(selectedRowCount)} rows</span>
-              <span>供應商數: {formatNumber(anomalyWorkbench.supplierSummaries.length)}</span>
-              <span>{dailyTableMode === "performance" ? "成效異常供應商" : "請求異常供應商"}: {formatNumber(anomalySuppliers.length)}</span>
-              <span>可上下 / 左右捲動查看更多資料</span>
-            </div>
-            <div
-              className="table-wrap ssp-anomaly-daily-table"
-              data-testid="ssp-anomaly-daily-summary"
-              data-scroll-handoff="vertical"
-              ref={dailyTableScrollRef}
-              onScroll={syncDailySummaryScroll}
-              style={dailyTableColumnStyle}
-            >
-              <table>
-                <colgroup>
-                  <col className="ssp-anomaly-supplier-col" />
-                  {anomalyWorkbench.dateKeysDesc.map((date) => (
-                    <Fragment key={`col-${date}`}>
-                      <col className="ssp-anomaly-metric-col" />
-                      <col className="ssp-anomaly-metric-col" />
-                      <col className="ssp-anomaly-metric-col" />
-                    </Fragment>
-                  ))}
-                </colgroup>
-                <thead>
-                  <tr>
-                    <th rowSpan={2}>供應商</th>
-                    {anomalyWorkbench.dateKeysDesc.map((date) => (
-                      <th key={`date-${date}`} colSpan={3} className="ssp-anomaly-day-group-head">
-                        {date}
-                      </th>
-                    ))}
-                  </tr>
-                  <tr>
-                    {anomalyWorkbench.dateKeysDesc.map((date) => (
-                      <Fragment key={`header-${date}`}>
-                        {dailyHeaders.map((header, headerIndex) => (
-                          <th
-                            key={`${date}-${header}`}
-                            className={headerIndex === 0 ? "ssp-anomaly-day-group-start" : ""}
-                          >
-                            {header}
-                          </th>
-                        ))}
-                      </Fragment>
-                    ))}
-                  </tr>
-                </thead>
-                <tbody>
-                  {filteredSuppliers.map((supplier) => {
-                    const latestPerformanceAnomalies = supplier.performanceAnomalyDates[anomalyWorkbench.latestDate]
-                      ?? { cpc: false, cpm: false, ctr: false };
-                    const isLatestRequestAnomaly = Boolean(supplier.anomalyDates[anomalyWorkbench.latestDate]);
-                    const isLatestPerformanceAnomaly = PERFORMANCE_METRIC_KEYS.some((key) => latestPerformanceAnomalies[key]);
-                    const isLatestAnomaly = dailyTableMode === "traffic"
-                      ? isLatestRequestAnomaly
-                      : isLatestPerformanceAnomaly;
-                    return (
-                      <tr key={supplier.supplier} className="ssp-anomaly-summary-row">
-                        <td className={`ssp-anomaly-supplier-cell${isLatestAnomaly ? " ssp-anomaly-supplier-cell-risk" : ""}`}>
-                          {supplier.supplier}
-                        </td>
-                        {anomalyWorkbench.dateKeysDesc.map((date) => {
-                          const daily = supplier.dailyMetrics[date] ?? emptyDailyMetric();
-                          const isRequestDateAnomaly = Boolean(supplier.anomalyDates[date]);
-                          const performanceAnomalies = supplier.performanceAnomalyDates[date] ?? { cpc: false, cpm: false, ctr: false };
-                          const values = dailyTableValues(daily, dailyTableMode);
-                          return (
-                            <Fragment key={`daily-${supplier.supplier}-${date}`}>
-                              {values.map((value, index) => {
-                                const isRiskCell = (dailyTableMode === "traffic" && isRequestDateAnomaly && index === 0)
-                                  || (dailyTableMode === "performance" && performanceAnomalies[PERFORMANCE_METRIC_KEYS[index]]);
-                                const direction = isRiskCell
-                                  ? dailyTableCellDirection(
-                                    dailyTableMode,
-                                    index,
-                                    date,
-                                    anomalyWorkbench.dateKeysAsc,
-                                    supplier.dailyMetrics,
-                                  )
-                                  : "neutral";
-                                const riskClass = isRiskCell
-                                  ? `ssp-anomaly-date-risk ssp-anomaly-date-risk-${direction}${dailyTableMode === "traffic" && index === 0 ? " ssp-anomaly-date-request-risk" : ""}`
-                                  : "";
-                                const groupClass = index === 0 ? "ssp-anomaly-day-group-start" : "";
-                                return (
-                                <td
-                                  key={`${supplier.supplier}-${date}-${dailyHeaders[index]}`}
-                                  className={[groupClass, riskClass].filter(Boolean).join(" ")}
-                                >
-                                  {value}
-                                </td>
-                                );
-                              })}
-                            </Fragment>
-                          );
-                        })}
-                      </tr>
-                    );
-                  })}
-                </tbody>
-              </table>
-            </div>
-            <div
-              className="ssp-anomaly-daily-total-wrap"
-              ref={dailyTotalScrollRef}
-              data-testid="ssp-anomaly-daily-total"
-              style={dailyTableColumnStyle}
-            >
-              <table className="ssp-anomaly-daily-total-table" aria-label="每日總表總計">
-                <colgroup>
-                  <col className="ssp-anomaly-supplier-col" />
-                  {anomalyWorkbench.dateKeysDesc.map((date) => (
-                    <Fragment key={`total-col-${date}`}>
-                      <col className="ssp-anomaly-metric-col" />
-                      <col className="ssp-anomaly-metric-col" />
-                      <col className="ssp-anomaly-metric-col" />
-                    </Fragment>
-                  ))}
-                </colgroup>
-                <tbody>
-                  <tr className="table-total-row">
-                    <td>總計</td>
-                    {anomalyWorkbench.dateKeysDesc.map((date) => {
-                      const total = dailyTotals.get(date) ?? emptyDailyMetric();
-                      const values = dailyTableValues(total, dailyTableMode);
-                      return (
-                        <Fragment key={`total-${date}`}>
-                          {values.map((value, index) => (
-                            <td
-                              key={`total-${date}-${dailyHeaders[index]}`}
-                              className={index === 0 ? "ssp-anomaly-day-group-start" : ""}
-                            >
-                              {value}
-                            </td>
-                          ))}
-                        </Fragment>
-                      );
-                    })}
-                  </tr>
-                </tbody>
-              </table>
-            </div>
-          </Panel>
-
           <Panel
             title={`${dailyTableMode === "performance" ? "成效" : "請求"}異常供應商收合區`}
             subtitle={dailyTableMode === "performance"
@@ -1502,6 +1350,175 @@ export function SspParityWorkspace({ rows, excludingPaddingRows, paddingScope, w
               <div className="workspace-note">目前沒有異常供應商</div>
             )}
           </Panel>
+
+          <Panel title="每日總表" subtitle="主視圖：供應商按最新請求數排序，日期由新到舊。">
+            <div className="ssp-anomaly-daily-toolbar">
+              <span>表格欄位</span>
+              <div className="ssp-anomaly-table-switch" data-testid="ssp-anomaly-daily-table-mode-switch">
+                {DAILY_TABLE_MODES.map((mode) => (
+                  <button
+                    key={mode.key}
+                    type="button"
+                    className={dailyTableMode === mode.key ? "active" : ""}
+                    onClick={() => setDailyTableMode(mode.key)}
+                  >
+                    {mode.label}
+                  </button>
+                ))}
+              </div>
+            </div>
+            <div className="ssp-anomaly-daily-meta">
+              <span>顯示 12 列視窗（含表頭）</span>
+              <span>欄位: {dailyTableMode === "performance" ? "CPC / CPM / CTR" : "請求 / 曝光 / FR"}</span>
+              <span>請求異常: {formatNumber(dodThresholdMillion)} 萬</span>
+              <span>成效異常: {formatNumber(performanceDodThresholdPercent)}%</span>
+              <span>供應商門檻: 15天請求 &gt; {formatNumber(SUPPLIER_MIN_WINDOW_REQUESTS)}</span>
+              <span>異常清單門檻: 7天曝光 &gt;= {formatNumber(MIN_SUPPLIER_7D_IMPRESSIONS)}</span>
+              <span>{selectedPaddingScope === "excluding_padding" ? "請求含墊檔 / 成效不含墊檔" : "含墊檔"}: {formatNumber(selectedRowCount)} rows</span>
+              <span>供應商數: {formatNumber(anomalyWorkbench.supplierSummaries.length)}</span>
+              <span>{dailyTableMode === "performance" ? "成效異常供應商" : "請求異常供應商"}: {formatNumber(anomalySuppliers.length)}</span>
+              <span>可上下 / 左右捲動查看更多資料</span>
+            </div>
+            <div
+              className="table-wrap ssp-anomaly-daily-table"
+              data-testid="ssp-anomaly-daily-summary"
+              data-scroll-handoff="vertical"
+              ref={dailyTableScrollRef}
+              onScroll={syncDailySummaryScroll}
+              style={dailyTableColumnStyle}
+            >
+              <table>
+                <colgroup>
+                  <col className="ssp-anomaly-supplier-col" />
+                  {anomalyWorkbench.dateKeysDesc.map((date) => (
+                    <Fragment key={`col-${date}`}>
+                      <col className="ssp-anomaly-metric-col" />
+                      <col className="ssp-anomaly-metric-col" />
+                      <col className="ssp-anomaly-metric-col" />
+                    </Fragment>
+                  ))}
+                </colgroup>
+                <thead>
+                  <tr>
+                    <th rowSpan={2}>供應商</th>
+                    {anomalyWorkbench.dateKeysDesc.map((date) => (
+                      <th key={`date-${date}`} colSpan={3} className="ssp-anomaly-day-group-head">
+                        {date}
+                      </th>
+                    ))}
+                  </tr>
+                  <tr>
+                    {anomalyWorkbench.dateKeysDesc.map((date) => (
+                      <Fragment key={`header-${date}`}>
+                        {dailyHeaders.map((header, headerIndex) => (
+                          <th
+                            key={`${date}-${header}`}
+                            className={headerIndex === 0 ? "ssp-anomaly-day-group-start" : ""}
+                          >
+                            {header}
+                          </th>
+                        ))}
+                      </Fragment>
+                    ))}
+                  </tr>
+                </thead>
+                <tbody>
+                  {filteredSuppliers.map((supplier) => {
+                    const latestPerformanceAnomalies = supplier.performanceAnomalyDates[anomalyWorkbench.latestDate]
+                      ?? { cpc: false, cpm: false, ctr: false };
+                    const isLatestRequestAnomaly = Boolean(supplier.anomalyDates[anomalyWorkbench.latestDate]);
+                    const isLatestPerformanceAnomaly = PERFORMANCE_METRIC_KEYS.some((key) => latestPerformanceAnomalies[key]);
+                    const isLatestAnomaly = dailyTableMode === "traffic"
+                      ? isLatestRequestAnomaly
+                      : isLatestPerformanceAnomaly;
+                    return (
+                      <tr key={supplier.supplier} className="ssp-anomaly-summary-row">
+                        <td className={`ssp-anomaly-supplier-cell${isLatestAnomaly ? " ssp-anomaly-supplier-cell-risk" : ""}`}>
+                          {supplier.supplier}
+                        </td>
+                        {anomalyWorkbench.dateKeysDesc.map((date) => {
+                          const daily = supplier.dailyMetrics[date] ?? emptyDailyMetric();
+                          const isRequestDateAnomaly = Boolean(supplier.anomalyDates[date]);
+                          const performanceAnomalies = supplier.performanceAnomalyDates[date] ?? { cpc: false, cpm: false, ctr: false };
+                          const values = dailyTableValues(daily, dailyTableMode);
+                          return (
+                            <Fragment key={`daily-${supplier.supplier}-${date}`}>
+                              {values.map((value, index) => {
+                                const isRiskCell = (dailyTableMode === "traffic" && isRequestDateAnomaly && index === 0)
+                                  || (dailyTableMode === "performance" && performanceAnomalies[PERFORMANCE_METRIC_KEYS[index]]);
+                                const direction = isRiskCell
+                                  ? dailyTableCellDirection(
+                                    dailyTableMode,
+                                    index,
+                                    date,
+                                    anomalyWorkbench.dateKeysAsc,
+                                    supplier.dailyMetrics,
+                                  )
+                                  : "neutral";
+                                const riskClass = isRiskCell
+                                  ? `ssp-anomaly-date-risk ssp-anomaly-date-risk-${direction}${dailyTableMode === "traffic" && index === 0 ? " ssp-anomaly-date-request-risk" : ""}`
+                                  : "";
+                                const groupClass = index === 0 ? "ssp-anomaly-day-group-start" : "";
+                                return (
+                                <td
+                                  key={`${supplier.supplier}-${date}-${dailyHeaders[index]}`}
+                                  className={[groupClass, riskClass].filter(Boolean).join(" ")}
+                                >
+                                  {value}
+                                </td>
+                                );
+                              })}
+                            </Fragment>
+                          );
+                        })}
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+            <div
+              className="ssp-anomaly-daily-total-wrap"
+              ref={dailyTotalScrollRef}
+              data-testid="ssp-anomaly-daily-total"
+              style={dailyTableColumnStyle}
+            >
+              <table className="ssp-anomaly-daily-total-table" aria-label="每日總表總計">
+                <colgroup>
+                  <col className="ssp-anomaly-supplier-col" />
+                  {anomalyWorkbench.dateKeysDesc.map((date) => (
+                    <Fragment key={`total-col-${date}`}>
+                      <col className="ssp-anomaly-metric-col" />
+                      <col className="ssp-anomaly-metric-col" />
+                      <col className="ssp-anomaly-metric-col" />
+                    </Fragment>
+                  ))}
+                </colgroup>
+                <tbody>
+                  <tr className="table-total-row">
+                    <td>總計</td>
+                    {anomalyWorkbench.dateKeysDesc.map((date) => {
+                      const total = dailyTotals.get(date) ?? emptyDailyMetric();
+                      const values = dailyTableValues(total, dailyTableMode);
+                      return (
+                        <Fragment key={`total-${date}`}>
+                          {values.map((value, index) => (
+                            <td
+                              key={`total-${date}-${dailyHeaders[index]}`}
+                              className={index === 0 ? "ssp-anomaly-day-group-start" : ""}
+                            >
+                              {value}
+                            </td>
+                          ))}
+                        </Fragment>
+                      );
+                    })}
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+          </Panel>
+
         </div>
       ) : null}
     </Panel>

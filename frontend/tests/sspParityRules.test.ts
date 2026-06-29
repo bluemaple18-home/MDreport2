@@ -5,15 +5,17 @@ import {
   isAsciiDigitInput,
   isLatestDateAnomaly,
   isSupplierLevelAnomaly,
+  meetsSupplierAnomalyListImpressionFloor,
+  MIN_SUPPLIER_7D_IMPRESSIONS,
   normalizeAsciiDigitInput,
 } from "../src/components/workspaces/sspParityRules.ts";
 
-test("only latest-day supplier-level DoD anomalies enter the anomaly list", () => {
+test("only latest-day supplier-level anomalies enter anomaly display mode", () => {
   const summaries = [
-    { supplier: "A", anomalyDayCount: 0, anomalySiteCount: 3, latestDateAnomaly: false },
-    { supplier: "B", anomalyDayCount: 2, anomalySiteCount: 0, latestDateAnomaly: false },
-    { supplier: "C", anomalyDayCount: 0, anomalySiteCount: 0, latestDateAnomaly: false },
-    { supplier: "D", anomalyDayCount: 1, anomalySiteCount: 0, latestDateAnomaly: true },
+    { supplier: "A", anomalyDayCount: 0, anomalySiteCount: 3, latestDateAnomaly: false, latest7DayImpressions: 200000 },
+    { supplier: "B", anomalyDayCount: 2, anomalySiteCount: 0, latestDateAnomaly: false, latest7DayImpressions: 200000 },
+    { supplier: "C", anomalyDayCount: 0, anomalySiteCount: 0, latestDateAnomaly: false, latest7DayImpressions: 200000 },
+    { supplier: "D", anomalyDayCount: 1, anomalySiteCount: 0, latestDateAnomaly: true, latest7DayImpressions: 200000 },
   ];
 
   const filtered = filterSupplierSummaries("anomaly", summaries);
@@ -24,10 +26,36 @@ test("only latest-day supplier-level DoD anomalies enter the anomaly list", () =
   );
 });
 
+test("anomaly list impression floor is separate from supplier-level anomaly", () => {
+  const summaries = [
+    {
+      supplier: "Below",
+      anomalyDayCount: 1,
+      anomalySiteCount: 0,
+      latestDateAnomaly: true,
+      latest7DayImpressions: MIN_SUPPLIER_7D_IMPRESSIONS - 1,
+    },
+    {
+      supplier: "AtFloor",
+      anomalyDayCount: 1,
+      anomalySiteCount: 0,
+      latestDateAnomaly: true,
+      latest7DayImpressions: MIN_SUPPLIER_7D_IMPRESSIONS,
+    },
+  ];
+
+  assert.deepEqual(
+    filterSupplierSummaries("anomaly", summaries).map((item) => item.supplier),
+    ["Below", "AtFloor"],
+  );
+  assert.equal(meetsSupplierAnomalyListImpressionFloor(summaries[0]), false);
+  assert.equal(meetsSupplierAnomalyListImpressionFloor(summaries[1]), true);
+});
+
 test("supplier row red state follows latest-day supplier-level DoD only", () => {
-  assert.equal(isSupplierLevelAnomaly({ anomalyDayCount: 0, anomalySiteCount: 5, latestDateAnomaly: false }), false);
-  assert.equal(isSupplierLevelAnomaly({ anomalyDayCount: 1, anomalySiteCount: 0, latestDateAnomaly: false }), false);
-  assert.equal(isSupplierLevelAnomaly({ anomalyDayCount: 1, anomalySiteCount: 0, latestDateAnomaly: true }), true);
+  assert.equal(isSupplierLevelAnomaly({ anomalyDayCount: 0, anomalySiteCount: 5, latestDateAnomaly: false, latest7DayImpressions: 200000 }), false);
+  assert.equal(isSupplierLevelAnomaly({ anomalyDayCount: 1, anomalySiteCount: 0, latestDateAnomaly: false, latest7DayImpressions: 200000 }), false);
+  assert.equal(isSupplierLevelAnomaly({ anomalyDayCount: 1, anomalySiteCount: 0, latestDateAnomaly: true, latest7DayImpressions: 200000 }), true);
 });
 
 test("latest date anomaly drives supplier row highlight", () => {
