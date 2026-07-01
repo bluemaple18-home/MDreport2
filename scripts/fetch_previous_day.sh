@@ -87,6 +87,104 @@ run_ssp_ad_group_fetch() {
   return 1
 }
 
+is_leap_year() {
+  local year="$1"
+  if (( (year % 4 == 0 && year % 100 != 0) || year % 400 == 0 )); then
+    return 0
+  fi
+  return 1
+}
+
+days_in_month() {
+  local year="$1"
+  local month="$2"
+  case "${month}" in
+    01|03|05|07|08|10|12) echo 31 ;;
+    04|06|09|11) echo 30 ;;
+    02)
+      if is_leap_year "${year}"; then
+        echo 29
+      else
+        echo 28
+      fi
+      ;;
+    *) echo 0 ;;
+  esac
+}
+
+is_month_end() {
+  local day="$1"
+  local year="${day:0:4}"
+  local month="${day:5:2}"
+  local day_of_month="${day:8:2}"
+  local month_days
+  month_days="$(days_in_month "${year}" "${month}")"
+  [ "$((10#${day_of_month}))" -eq "${month_days}" ]
+}
+
+run_monthly_closed_month() {
+  local end_day="$1"
+  local month="${end_day:0:7}"
+  local start_day="${month}-01"
+  local env_args=()
+  if [ -n "${MDREP_DAILY_FETCH_ENV:-}" ]; then
+    env_args=(--env "${MDREP_DAILY_FETCH_ENV}")
+  fi
+
+  echo "[$(date '+%Y-%m-%d %H:%M:%S')] start fetch-monthly-ssp-api month=${month}"
+  if [ "${#env_args[@]}" -gt 0 ]; then
+    "${PYTHON_CMD[@]}" "${ROOT_DIR}/app/main.py" --root "${ROOT_DIR}" "${env_args[@]}" fetch-monthly-ssp-api --start-day "${start_day}" --end-day "${end_day}"
+  else
+    "${PYTHON_CMD[@]}" "${ROOT_DIR}/app/main.py" --root "${ROOT_DIR}" fetch-monthly-ssp-api --start-day "${start_day}" --end-day "${end_day}"
+  fi
+  if [ "$?" -ne 0 ]; then
+    echo "[$(date '+%Y-%m-%d %H:%M:%S')] fail fetch-monthly-ssp-api month=${month}"
+    return 1
+  fi
+  echo "[$(date '+%Y-%m-%d %H:%M:%S')] ok fetch-monthly-ssp-api month=${month}"
+
+  echo "[$(date '+%Y-%m-%d %H:%M:%S')] start monthly-media-cost-analysis month=${month}"
+  if [ "${#env_args[@]}" -gt 0 ]; then
+    "${PYTHON_CMD[@]}" "${ROOT_DIR}/app/main.py" --root "${ROOT_DIR}" "${env_args[@]}" monthly-media-cost-analysis --month "${month}"
+  else
+    "${PYTHON_CMD[@]}" "${ROOT_DIR}/app/main.py" --root "${ROOT_DIR}" monthly-media-cost-analysis --month "${month}"
+  fi
+  if [ "$?" -ne 0 ]; then
+    echo "[$(date '+%Y-%m-%d %H:%M:%S')] fail monthly-media-cost-analysis month=${month}"
+    return 1
+  fi
+  echo "[$(date '+%Y-%m-%d %H:%M:%S')] ok monthly-media-cost-analysis month=${month}"
+
+  echo "[$(date '+%Y-%m-%d %H:%M:%S')] start monthly-dimension-summary month=${month}"
+  if [ "${#env_args[@]}" -gt 0 ]; then
+    "${PYTHON_CMD[@]}" "${ROOT_DIR}/app/main.py" --root "${ROOT_DIR}" "${env_args[@]}" monthly-dimension-summary --month "${month}" --limit 20
+  else
+    "${PYTHON_CMD[@]}" "${ROOT_DIR}/app/main.py" --root "${ROOT_DIR}" monthly-dimension-summary --month "${month}" --limit 20
+  fi
+  if [ "$?" -ne 0 ]; then
+    echo "[$(date '+%Y-%m-%d %H:%M:%S')] fail monthly-dimension-summary month=${month}"
+    return 1
+  fi
+  echo "[$(date '+%Y-%m-%d %H:%M:%S')] ok monthly-dimension-summary month=${month}"
+  return 0
+}
+
+run_frontend_sync() {
+  local baseline_arg="--no-include-baseline"
+  local sandbox_id
+  case "${MDREP_FRONTEND_SYNC_INCLUDE_BASELINE:-0}" in
+    1|true|True|TRUE|yes|Yes|YES|on|On|ON|enabled|Enabled|ENABLED)
+      baseline_arg="--include-baseline"
+      ;;
+  esac
+
+  set -- "${ROOT_DIR}/scripts/sync_frontend_runtime_db.py" --root "${ROOT_DIR}" "${baseline_arg}"
+  for sandbox_id in ${MDREP_FRONTEND_SYNC_SANDBOXES:-}; do
+    set -- "$@" --sandbox "${sandbox_id}"
+  done
+  "${PYTHON_CMD[@]}" "$@"
+}
+
 PYTHON_CMD=()
 set_python_cmd
 END_DATE="$(resolve_yesterday)"
@@ -130,6 +228,21 @@ STATUS=0
     done < "${TASK_FILE}"
 
     run_ssp_ad_group_fetch "${END_DATE}" || STATUS=1
+
+    if [ "${STATUS}" -eq 0 ]; then
+      case "${MDREP_MONTHLY_FETCH_ENABLED:-1}" in
+        0|false|False|FALSE|no|No|NO|off|Off|OFF|disabled|Disabled|DISABLED)
+          echo "略過月報閉月抓取：MDREP_MONTHLY_FETCH_ENABLED=${MDREP_MONTHLY_FETCH_ENABLED}"
+          ;;
+        *)
+          if is_month_end "${END_DATE}"; then
+            run_monthly_closed_month "${END_DATE}" || STATUS=1
+          else
+            echo "非月底資料日，略過月報閉月抓取：end_date=${END_DATE}"
+          fi
+          ;;
+      esac
+    fi
   fi
 
   if [ "${STATUS}" -eq 0 ]; then
@@ -138,17 +251,7 @@ STATUS=0
         echo "略過前台 test/sandbox DB 同步：MDREP_FRONTEND_SYNC_ENABLED=${MDREP_FRONTEND_SYNC_ENABLED}"
         ;;
       *)
-        sandbox_args=()
-        baseline_args=(--no-include-baseline)
-        for sandbox_id in ${MDREP_FRONTEND_SYNC_SANDBOXES:-}; do
-          sandbox_args+=(--sandbox "${sandbox_id}")
-        done
-        case "${MDREP_FRONTEND_SYNC_INCLUDE_BASELINE:-0}" in
-          1|true|True|TRUE|yes|Yes|YES|on|On|ON|enabled|Enabled|ENABLED)
-            baseline_args=(--include-baseline)
-            ;;
-        esac
-        "${PYTHON_CMD[@]}" "${ROOT_DIR}/scripts/sync_frontend_runtime_db.py" --root "${ROOT_DIR}" "${baseline_args[@]}" "${sandbox_args[@]}"
+        run_frontend_sync
         ;;
     esac
   else
