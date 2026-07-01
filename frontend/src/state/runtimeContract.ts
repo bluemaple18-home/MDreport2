@@ -257,6 +257,16 @@ function lastNDaysRange(days: number): { weekStart: string; weekEnd: string } {
   };
 }
 
+function currentMonthThroughYesterdayRange(): { weekStart: string; weekEnd: string } {
+  const end = new Date();
+  end.setDate(end.getDate() - 1);
+  const start = new Date(end.getFullYear(), end.getMonth(), 1);
+  return {
+    weekStart: toDateIso(start),
+    weekEnd: toDateIso(end),
+  };
+}
+
 export function buildDefaultPeriodState(workflow: Workflow = "dsp"): PeriodState {
   if (workflow === "monthly") {
     const now = new Date();
@@ -274,14 +284,7 @@ export function buildDefaultPeriodState(workflow: Workflow = "dsp"): PeriodState
     };
   }
   if (workflow === "ssp") {
-    const now = new Date();
-    const start = new Date(now.getFullYear(), now.getMonth(), 1);
-    const end = new Date(now);
-    end.setDate(now.getDate() - 1);
-    const range = {
-      weekStart: toDateIso(start),
-      weekEnd: toDateIso(end),
-    };
+    const range = currentMonthThroughYesterdayRange();
     return {
       preset: "current_month",
       weekStart: range.weekStart,
@@ -375,15 +378,12 @@ function applyPreset(preset: PeriodPreset, fallback: PeriodState): PeriodState {
     };
   }
   if (normalizedPreset === "current_month") {
-    const now = new Date();
-    const start = new Date(now.getFullYear(), now.getMonth(), 1);
-    const end = new Date(now);
-    end.setDate(now.getDate() - 1);
+    const range = currentMonthThroughYesterdayRange();
     return {
       preset: normalizedPreset,
-      weekStart: toDateIso(start),
-      weekEnd: toDateIso(end),
-      label: buildPeriodLabel(toDateIso(start), toDateIso(end)),
+      weekStart: range.weekStart,
+      weekEnd: range.weekEnd,
+      label: buildPeriodLabel(range.weekStart, range.weekEnd),
     };
   }
   if (normalizedPreset === "last_14_days") {

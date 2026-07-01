@@ -5,7 +5,7 @@ import test from "node:test";
 import { Script } from "node:vm";
 import ts from "typescript";
 
-function loadRestorePersistedState(): {
+function loadRestorePersistedState(nowIso = "2026-05-12T12:00:00"): {
   FRONTEND_SESSION_KEY: string;
   restorePersistedState: () => {
     ctx: { env: string; manifest: string; artifact_root: string };
@@ -70,14 +70,14 @@ function loadRestorePersistedState(): {
   const FixedDate = class extends Date {
     constructor(...args: unknown[]) {
       if (args.length === 0) {
-        super("2026-05-12T12:00:00");
+        super(nowIso);
         return;
       }
       super(...(args as []));
     }
 
     static now(): number {
-      return new Date("2026-05-12T12:00:00").getTime();
+      return new Date(nowIso).getTime();
     }
   };
   const sandbox = {
@@ -160,7 +160,7 @@ function loadRestorePersistedState(): {
 
 const runtime = loadRestorePersistedState();
 
-function installRuntimeGlobals(search: string): void {
+function installRuntimeGlobals(search: string, targetRuntime = runtime): void {
   const store = new Map<string, string>();
   const sessionStorageMock = {
     getItem(key: string): string | null {
@@ -177,8 +177,8 @@ function installRuntimeGlobals(search: string): void {
     },
   };
 
-  runtime.sandbox.sessionStorage = sessionStorageMock;
-  runtime.sandbox.window = {
+  targetRuntime.sandbox.sessionStorage = sessionStorageMock;
+  targetRuntime.sandbox.window = {
     location: { search, pathname: "/" },
     history: { replaceState: () => {} },
   };
@@ -309,6 +309,16 @@ test("ssp current_month ignores stale query window and resolves through yesterda
   assert.equal(restored.period.preset, "current_month");
   assert.equal(restored.period.weekStart, "2026-05-01");
   assert.equal(restored.period.weekEnd, "2026-05-11");
+});
+
+test("ssp current_month on month first uses the previous full month", () => {
+  const julyFirstRuntime = loadRestorePersistedState("2026-07-01T12:00:00");
+  installRuntimeGlobals("?workflow=ssp&main_tab=ssp_anomaly&period_preset=current_month", julyFirstRuntime);
+
+  const restored = julyFirstRuntime.restorePersistedState();
+  assert.equal(restored.period.preset, "current_month");
+  assert.equal(restored.period.weekStart, "2026-06-01");
+  assert.equal(restored.period.weekEnd, "2026-06-30");
 });
 
 test("custom period keeps explicit query window", () => {
