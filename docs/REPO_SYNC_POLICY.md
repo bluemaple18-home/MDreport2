@@ -112,3 +112,64 @@ Sync-Scope：`company-only`
 - Company-Repo：`pushed`
 - Cloud：`deployed`
 - Personal-Repo：`skipped`
+
+### 2026-06-30
+
+Commit：`4eee306 Update SSP anomaly supplier triage`
+
+Sync-Scope：`both`
+
+理由：
+- SSP 成效救火異常供應商清單新增 7 日累積曝光門檻。
+- 成效/請求異常供應商收合區移到每日總表上方。
+- 正式雲端從公司 repo `main` fast-forward 部署。
+
+雲端部署入口：
+- Public URL：`https://mdreport.holmesmind.com/`
+- JumpServer：`ssh -p 2222 matt@jump.holmesmind.com`
+- JumpServer asset：`adsp-SRV`
+- Repo path：`/home/ubuntu/matt/MDreportPlatform`
+- Service：`mdreport-platform.service`
+
+驗收：
+- `corepack pnpm --dir frontend build`
+- `.venv/bin/python scripts/check_runtime_environment.py --profile cloud-prod`
+- `systemctl status mdreport-platform.service --no-pager -l`
+- Public URL loads `/assets/index-*.js`
+- `POST https://mdreport.holmesmind.com/api/status` returns `status=ok`
+
+狀態：
+- Company-Repo：`pushed`
+- Cloud：`deployed`
+- Personal-Repo：`not required`
+
+### 2026-07-01
+
+Commit：`cb07ad3 Fix SSP current month fallback range`
+
+Sync-Scope：`company-only`
+
+理由：
+- 修正 SSP 成效救火在每月 1 號按「本月」時，前端送出空區間後 fallback 到昨天的問題。
+- `current_month` 改為以昨天所在月份為準；2026-07-01 會查 `2026-06-01` 到 `2026-06-30`。
+
+雲端部署入口：
+- Public URL：`https://mdreport.holmesmind.com/`
+- JumpServer：`ssh -p 2222 matt@jump.holmesmind.com`
+- JumpServer asset：`adsp-SRV`
+- Repo path：`/home/ubuntu/matt/MDreportPlatform`
+- Service：`mdreport-platform.service`
+
+驗收：
+- `corepack pnpm --dir frontend test:controller-guard`
+- `corepack pnpm --dir frontend build`
+- `.venv/bin/python scripts/check_runtime_environment.py --profile cloud-prod`
+- `systemctl status mdreport-platform.service --no-pager -l`
+- Public URL loads `assets/index-BM_D4oWY.js`
+- `POST https://mdreport.holmesmind.com/api/status` returns `status=ok`
+- `POST https://mdreport.holmesmind.com/api/frame` for `2026-06-01` to `2026-06-30` returns 10,607 rows without period fallback
+
+狀態：
+- Company-Repo：`pushed`
+- Cloud：`deployed`
+- Personal-Repo：`not required`

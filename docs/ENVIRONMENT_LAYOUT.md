@@ -72,6 +72,15 @@ uv run python scripts/check_runtime_environment.py --profile local-prod
 
 雲端正式機只跑正式資料。
 
+正式入口：
+- Public URL：`https://mdreport.holmesmind.com/`
+- JumpServer：`ssh -p 2222 matt@jump.holmesmind.com`
+- JumpServer asset：`adsp-SRV`
+- Server user：`ubuntu`
+- Repo path：`/home/ubuntu/matt/MDreportPlatform`
+- Service：`mdreport-platform.service`
+- App bind：`127.0.0.1:8511`，由 nginx 對外代理到 `mdreport.holmesmind.com`
+
 標準檢查：
 
 ```bash
@@ -97,6 +106,29 @@ uv run python scripts/check_runtime_environment.py --profile cloud-prod
 5. 雲端部署前跑 `--profile cloud-prod`。
 6. live browser 驗收通過才算完成。
 
+雲端正式部署命令骨架：
+
+```bash
+ssh -p 2222 matt@jump.holmesmind.com
+# JumpServer prompt: adsp-SRV
+cd /home/ubuntu/matt/MDreportPlatform
+git fetch origin main
+git pull --ff-only origin main
+.venv/bin/python scripts/check_runtime_environment.py --profile cloud-prod
+corepack pnpm --dir frontend build
+sudo systemctl restart mdreport-platform.service
+systemctl status mdreport-platform.service --no-pager -l
+```
+
+部署後驗收：
+
+```bash
+curl -sS https://mdreport.holmesmind.com/ | rg -o 'assets/index-[^" ]+'
+curl -sS -X POST https://mdreport.holmesmind.com/api/status \
+  -H 'Content-Type: application/json' \
+  -d '{"workflow":"ssp","env":"prod"}'
+```
+
 ## 防爆規則
 
 - 不用個人 repo 當第二條主線。
@@ -105,6 +137,8 @@ uv run python scripts/check_runtime_environment.py --profile cloud-prod
 - 不把正式 DB 複製成多份 sandbox。
 - 不在程式中寫死任何單台機器的絕對路徑。
 - 若路徑差異無法透過 manifest 表達，先停手補規範，不要硬改服務。
+- 不用 `jump` 短名猜正式入口；正式雲端一律使用 `jump.holmesmind.com:2222` 進 JumpServer，再進 `adsp-SRV`。
+- 不把 Mac mini 的 `192.168.9.188:8510` 當正式雲端；它只是本機/內網 live 測試入口。
 
 ## 新增測試帳號
 
