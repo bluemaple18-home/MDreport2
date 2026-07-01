@@ -883,6 +883,7 @@
     <script src="multiforce-data/html-js-performance.js"></script>
     <script src="multiforce-data/display-format-performance.js"></script>
     <script>
+      const AUDIENCE_MODE = new URLSearchParams(window.location.search).get("audience") === "external" ? "external" : "internal";
       const MAIN_TYPES = ["展示型", "創意型", "影音型"];
       const DISPLAY_SUBTYPES = ["全部", "Banner", "直播廣告"];
       const DISPLAY_SIZES = ["300x250", "320x480", "300x600", "970x250", "336x280"];
@@ -916,6 +917,8 @@
       let activeMaterialType = "all";
       let query = "";
       let typebarHintDismissed = false;
+
+      document.documentElement.dataset.audience = AUDIENCE_MODE;
 
       function normalizeType(value) {
         return String(value || "").trim() || "其他";
@@ -1373,6 +1376,7 @@
       }
 
       function renderMetricDelta(metric, latest, previousRows) {
+        if (AUDIENCE_MODE === "external") return "";
         if (!previousRows.length) return "";
         const baseline = metricFromRaw(previousRows);
         const delta = deltaForMetric(metric, latest, baseline);
@@ -1419,7 +1423,7 @@
                 ${renderMetricDelta("cpc", latestPerformance, baselineRows)}
               </div>
             </div>
-            ${previousPerformance.length ? `
+            ${AUDIENCE_MODE === "internal" && previousPerformance.length ? `
               <details class="history">
                 <summary>前 ${previousPerformance.length} 個月成效</summary>
                 ${previousPerformance.map((monthPerformance) => `
@@ -1573,10 +1577,7 @@
           button.classList.toggle("active", button.dataset.material === activeMaterialType);
         });
         const state = document.getElementById("filter-state");
-        state.innerHTML = `
-          <span>目前：<strong>${escapeHtml(activeMainType)}</strong>${activeSubType !== "全部" ? ` / <strong>${escapeHtml(activeSubType)}</strong>` : ""}${activeDetailType !== "全部" ? ` / <strong>${escapeHtml(activeDetailType)}</strong>` : ""}</span>
-          ${activeMaterialType === "custom" ? "<span>已篩選：<strong>客製化素材 HTML/JS</strong></span>" : ""}
-        `;
+        state.innerHTML = activeMaterialType === "custom" ? "<span>已篩選：<strong>客製化素材 HTML/JS</strong></span>" : "";
         requestAnimationFrame(() => {
           updateTypebarHints();
           startTypebarPeekHint();
@@ -1700,8 +1701,8 @@
         const performanceItems = catalog.filter(isDisplayableItem);
         document.getElementById("format-count").textContent = performanceItems.length;
         document.getElementById("gif-count").textContent = performanceItems.length;
-        const startMonth = String(performanceMap.startDay || "").slice(0, 7);
-        document.getElementById("period-label").textContent = startMonth ? ` · ${startMonth}` : "";
+        const activeMonth = String(performanceMap.endDay || performanceMap.startDay || "").slice(0, 7);
+        document.getElementById("period-label").textContent = activeMonth ? ` · ${activeMonth}` : "";
         document.getElementById("total-label").textContent = ` · 全部 ${catalog.length} 種格式 / ${catalog.reduce((sum, item) => sum + (item.carousels || []).length, 0)} 個 GIF`;
         renderTypebars();
         renderContent();
@@ -1726,6 +1727,16 @@
             categoryMap = data.categoryMap || {};
             excelCopyMap = data.excelCopyMap || { bySizeId: {}, byTitle: {} };
             performanceMap = data.performanceMap || { byNid: {}, startDay: "", endDay: "" };
+            if (window.location.protocol !== "file:") {
+              try {
+                const performanceResp = await fetch(localAssetPath("/multiforce-data/monthly-performance.json"), { cache: "no-store" });
+                if (performanceResp.ok) {
+                  performanceMap = await performanceResp.json();
+                }
+              } catch (_error) {
+                // standalone-data.js 仍可作為無 fetch 環境的 fallback。
+              }
+            }
             htmlJsPerformanceMap = window.MULTIFORCE_HTML_JS_PERFORMANCE || { items: [] };
             displayFormatPerformanceMap = window.MULTIFORCE_DISPLAY_FORMAT_PERFORMANCE || { items: [] };
             render();

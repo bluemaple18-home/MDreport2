@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import unittest
 
-from domain.ad_performance import aggregate_display_format_rows
+from domain.ad_performance import aggregate_display_format_rows, apply_history_metadata
 from domain.dsp_performance_cache import load_raw_rows_cache, write_raw_rows_cache
 
 
@@ -66,6 +66,23 @@ class DisplayFormatPerformanceDataTests(unittest.TestCase):
         self.assertEqual(by_key[("直播廣告", "970x250")]["impressions"], 5000)
         self.assertNotIn(("HTML/JS", "970x250"), by_key)
         self.assertEqual(payload["contentTypeCounts"]["ZIP"], 1)
+
+    def test_history_metadata_keeps_latest_month_as_display_period(self) -> None:
+        payload = aggregate_display_format_rows(
+            [
+                {"data_time": "2026-04-01", "creative_id": "a", "size_id": "300x250", "content_type": "圖像", "impress": 100, "click": 1, "campaign_mu": 10},
+                {"data_time": "2026-06-01", "creative_id": "b", "size_id": "300x250", "content_type": "圖像", "impress": 200, "click": 2, "campaign_mu": 20},
+            ],
+            start_day="2026-04-01",
+            end_day="2026-06-30",
+        )
+        apply_history_metadata(payload, history_start_day="2026-04-01", history_end_day="2026-06-30")
+
+        self.assertEqual(payload["startDay"], "2026-06-01")
+        self.assertEqual(payload["endDay"], "2026-06-30")
+        self.assertEqual(payload["historyStartDay"], "2026-04-01")
+        self.assertEqual(payload["historyEndDay"], "2026-06-30")
+        self.assertEqual(payload["months"], ["2026-04", "2026-06"])
 
     def test_display_rows_can_rebuild_from_raw_cache(self) -> None:
         with self.subTest("raw cache round trip"):

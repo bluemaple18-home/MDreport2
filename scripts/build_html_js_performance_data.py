@@ -15,6 +15,7 @@ if str(ROOT) not in sys.path:
 from domain.ad_performance import (
     DISPLAY_SIZES,
     add_metric_row,
+    apply_history_metadata,
     build_metric_items,
     display_format_from_text_fields,
     empty_group,
@@ -81,8 +82,6 @@ def aggregate_html_js_rows(
         "source": "dsp_api_raw",
         "filterSource": "order_daily_rawdata_keys" if include_keys is not None else "",
         "materialTemplate": "HTML/JS",
-        "startDay": start_day,
-        "endDay": end_day,
         "items": items,
     }
 
@@ -163,8 +162,6 @@ def aggregate_html_js_csv_rows(csv_path: Path, *, start_day: str, end_day: str) 
         "source": "order_daily_csv",
         "sourceFile": str(csv_path),
         "materialTemplate": "HTML/JS",
-        "startDay": start_day,
-        "endDay": end_day,
         "items": items,
     }
 
@@ -224,6 +221,7 @@ def main() -> int:
         )
         payload["recordsTotal"] = int(bundle.get("recordsTotal") or bundle.get("records_total") or len(raw_rows))
     payload["htmlJsRows"] = sum(int(item["rows"]) for item in payload["items"])
+    apply_history_metadata(payload, history_start_day=args.start_day, history_end_day=args.end_day)
     write_outputs(payload, Path(args.out_json), Path(args.out_js))
     print(json.dumps({"status": "ok", "items": len(payload["items"]), "htmlJsRows": payload["htmlJsRows"]}, ensure_ascii=False))
     return 0

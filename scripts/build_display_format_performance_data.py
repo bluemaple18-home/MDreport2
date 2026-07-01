@@ -10,7 +10,7 @@ ROOT = Path(__file__).resolve().parents[1]
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
-from domain.ad_performance import aggregate_display_format_rows
+from domain.ad_performance import aggregate_display_format_rows, apply_history_metadata
 from domain.dsp_performance_cache import resolve_raw_rows_bundle
 from infra.dsp_api import DspApiClient, resolve_dsp_api_settings
 
@@ -59,6 +59,7 @@ def main() -> int:
     payload = aggregate_display_format_rows(raw_rows, start_day=args.start_day, end_day=args.end_day)
     payload["recordsTotal"] = int(bundle.get("recordsTotal") or bundle.get("records_total") or len(raw_rows))
     payload["jobIds"] = list(bundle.get("jobIds") or bundle.get("job_ids") or [])
+    apply_history_metadata(payload, history_start_day=args.start_day, history_end_day=args.end_day)
     write_outputs(payload, Path(args.out_json), Path(args.out_js))
     print(json.dumps({"items": len(payload["items"]), "recordsTotal": payload["recordsTotal"]}, ensure_ascii=False))
     return 0

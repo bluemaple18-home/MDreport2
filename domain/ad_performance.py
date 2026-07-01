@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import calendar
 from collections import Counter, defaultdict
 from typing import Any
 
@@ -31,6 +32,29 @@ def number(value: object) -> float:
 
 def month_key(value: object) -> str:
     return text(value)[:7]
+
+
+def month_range(month: str) -> tuple[str, str]:
+    year_text, month_text = month.split("-", 1)
+    year = int(year_text)
+    month_number = int(month_text)
+    last_day = calendar.monthrange(year, month_number)[1]
+    return f"{year:04d}-{month_number:02d}-01", f"{year:04d}-{month_number:02d}-{last_day:02d}"
+
+
+def apply_history_metadata(payload: dict[str, Any], *, history_start_day: str, history_end_day: str) -> dict[str, Any]:
+    months = sorted({text(item.get("month")) for item in payload.get("items", []) if text(item.get("month"))})
+    if not months:
+        end_month = month_key(history_end_day)
+        months = [end_month] if end_month else []
+    latest_month = months[-1] if months else month_key(history_end_day)
+    latest_start_day, latest_end_day = month_range(latest_month) if latest_month else (history_start_day, history_end_day)
+    payload["startDay"] = latest_start_day
+    payload["endDay"] = latest_end_day
+    payload["historyStartDay"] = history_start_day
+    payload["historyEndDay"] = history_end_day
+    payload["months"] = months
+    return payload
 
 
 def display_size(value: object) -> str:
@@ -137,8 +161,6 @@ def aggregate_display_format_rows(raw_rows: list[dict[str, Any]], *, start_day: 
     )
     return {
         "source": "dsp_api_raw",
-        "startDay": start_day,
-        "endDay": end_day,
         "items": items,
         "contentTypeCounts": dict(content_type_counts.most_common()),
     }

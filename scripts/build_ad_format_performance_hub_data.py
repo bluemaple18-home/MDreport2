@@ -1,7 +1,6 @@
 from __future__ import annotations
 
 import argparse
-import calendar
 import json
 import sys
 from pathlib import Path
@@ -10,7 +9,7 @@ ROOT = Path(__file__).resolve().parents[1]
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
-from domain.ad_performance import aggregate_display_format_rows
+from domain.ad_performance import aggregate_display_format_rows, apply_history_metadata, month_range
 from domain.dsp_performance_cache import resolve_raw_rows_bundle
 from infra.dsp_api import DspApiClient, resolve_dsp_api_settings
 from scripts.build_display_format_performance_data import write_outputs as write_display_outputs
@@ -18,11 +17,7 @@ from scripts.build_html_js_performance_data import aggregate_html_js_rows, load_
 
 
 def resolve_month_range(month: str) -> tuple[str, str]:
-    year_text, month_text = month.split("-", 1)
-    year = int(year_text)
-    month_number = int(month_text)
-    last_day = calendar.monthrange(year, month_number)[1]
-    return f"{year:04d}-{month_number:02d}-01", f"{year:04d}-{month_number:02d}-{last_day:02d}"
+    return month_range(month)
 
 
 def main() -> int:
@@ -77,6 +72,7 @@ def main() -> int:
     display_payload = aggregate_display_format_rows(raw_rows, start_day=start_day, end_day=end_day)
     display_payload["recordsTotal"] = records_total
     display_payload["jobIds"] = job_ids
+    apply_history_metadata(display_payload, history_start_day=start_day, history_end_day=end_day)
     write_display_outputs(display_payload, Path(args.display_out_json), Path(args.display_out_js))
 
     html_payload = aggregate_html_js_rows(
@@ -87,6 +83,7 @@ def main() -> int:
     )
     html_payload["recordsTotal"] = records_total
     html_payload["htmlJsRows"] = sum(int(item["rows"]) for item in html_payload["items"])
+    apply_history_metadata(html_payload, history_start_day=start_day, history_end_day=end_day)
     write_html_outputs(html_payload, Path(args.html_out_json), Path(args.html_out_js))
 
     print(
