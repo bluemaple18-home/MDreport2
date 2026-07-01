@@ -113,6 +113,38 @@ class HtmlJsPerformanceDataTests(unittest.TestCase):
         self.assertEqual(by_display_format["直播廣告"]["impressions"], 1396041)
         self.assertEqual(sum(item["impressions"] for item in payload["items"]), 5322664)
 
+    def test_html_js_live_split_uses_live_text_not_momo_brand(self) -> None:
+        payload = aggregate_html_js_rows(
+            [
+                {
+                    "data_time": "2026-05-01",
+                    "campaign_id": "(1)momo 一般檔",
+                    "creative_id": "(100)300x250",
+                    "size_id": "300x250",
+                    "content_type": "HTML/JS",
+                    "impress": 100,
+                    "click": 1,
+                    "campaign_mu": 10,
+                },
+                {
+                    "data_time": "2026-05-01",
+                    "campaign_id": "(2)momo直播 檔期",
+                    "creative_id": "(101)300x250",
+                    "size_id": "300x250",
+                    "content_type": "HTML/JS",
+                    "impress": 200,
+                    "click": 2,
+                    "campaign_mu": 20,
+                },
+            ],
+            start_day="2026-05-01",
+            end_day="2026-05-31",
+        )
+
+        by_display_format = {item["displayFormat"]: item for item in payload["items"]}
+        self.assertEqual(by_display_format["圖像廣告"]["impressions"], 100)
+        self.assertEqual(by_display_format["直播廣告"]["impressions"], 200)
+
 
 if __name__ == "__main__":
     unittest.main()

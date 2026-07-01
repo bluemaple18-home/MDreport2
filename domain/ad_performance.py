@@ -15,6 +15,8 @@ DISPLAY_FORMAT_BY_CONTENT_TYPE = {
     "直撥廣告": "直播廣告",
 }
 
+AD_FORMAT_HUB_LIVE_TEXT_KEYWORDS = ("直播", "直撥")
+
 
 def text(value: object) -> str:
     return str(value or "").strip()
@@ -51,6 +53,7 @@ def display_format_from_content_type(content_type: object) -> str:
 
 
 def display_format_from_text_fields(row: dict[str, Any]) -> str:
+    """廣告格式成效頁專用：一般廣告若文字欄位帶直播語意，拆到直播廣告。"""
     combined_text = " ".join(
         [
             text(row.get("訂單")),
@@ -59,7 +62,7 @@ def display_format_from_text_fields(row: dict[str, Any]) -> str:
             text(row.get("尺寸")),
         ]
     ).lower()
-    if "直播" in combined_text or "直撥" in combined_text:
+    if any(keyword in combined_text for keyword in AD_FORMAT_HUB_LIVE_TEXT_KEYWORDS):
         return "直播廣告"
     if "圖文" in combined_text:
         return "圖文廣告"
