@@ -1,0 +1,185 @@
+{
+  "schema_version": "mdreport.loop_runner_control.v1",
+  "generated_at": "2026-07-01T12:37:59Z",
+  "project": {
+    "id": "mdreport",
+    "owner": "external:mdreport",
+    "repo_root": "external:mdreport"
+  },
+  "status": "ok",
+  "ui_shell": {
+    "status": "ok",
+    "reason": "running_health_ok_with_evidence",
+    "service": {
+      "label": "com.mattkuo.mdreport.ui-shell",
+      "loaded": true,
+      "running": true,
+      "pid": 51204,
+      "last_exit_status": 0,
+      "query_status": "ok"
+    },
+    "plist": {
+      "path": "deploy/com.mattkuo.mdreport.ui-shell.plist",
+      "exists": true,
+      "label": "com.mattkuo.mdreport.ui-shell",
+      "run_at_load": true,
+      "keep_alive": true,
+      "program_arguments": [
+        "__MDREPORT_ROOT__/.venv/bin/python",
+        "__MDREPORT_ROOT__/app/ui_shell.py",
+        "--host",
+        "0.0.0.0",
+        "--port",
+        "8510"
+      ],
+      "schedule": {}
+    },
+    "runtime_health": {
+      "status": "ok",
+      "runtime_env": "prod",
+      "manifest": "bootstrap.manifest.json",
+      "db_path": "data/mdrep.sqlite",
+      "artifact_root": "artifacts",
+      "reason_code": ""
+    },
+    "url": "http://127.0.0.1:8510/",
+    "logs": {
+      "stdout": "logs/ui_shell.out.log",
+      "stderr": "logs/ui_shell.err.log"
+    },
+    "browser_acceptance_evidence_refs": [
+      {
+        "path": "artifacts/evidence/frontend_check_Nathan_20260623_145355.png",
+        "kind": "browser_ui_acceptance",
+        "updated_at": "2026-06-23T06:54:05Z"
+      },
+      {
+        "path": "artifacts/evidence/frontend_check_Charlotte_20260623_145355.png",
+        "kind": "browser_ui_acceptance",
+        "updated_at": "2026-06-23T06:54:03Z"
+      },
+      {
+        "path": "artifacts/evidence/frontend_check_WEN_20260623_145355.png",
+        "kind": "browser_ui_acceptance",
+        "updated_at": "2026-06-23T06:54:01Z"
+      },
+      {
+        "path": "artifacts/evidence/frontend_check_matt_20260623_145355.png",
+        "kind": "browser_ui_acceptance",
+        "updated_at": "2026-06-23T06:53:59Z"
+      },
+      {
+        "path": "artifacts/evidence/frontend_check_after_build_wen_20260623_145036.png",
+        "kind": "browser_ui_acceptance",
+        "updated_at": "2026-06-23T06:50:38Z"
+      },
+      {
+        "path": "artifacts/evidence/frontend_check_wen_20260623_144914.png",
+        "kind": "browser_ui_acceptance",
+        "updated_at": "2026-06-23T06:49:17Z"
+      },
+      {
+        "path": ".ai/codex_task_MDREP-FRONTEND-152.md",
+        "kind": "browser_ui_acceptance",
+        "updated_at": "2026-05-13T10:12:12Z"
+      },
+      {
+        "path": ".ai/codex_task_MDREP-FRONTEND-133.md",
+        "kind": "browser_ui_acceptance",
+        "updated_at": "2026-05-11T18:59:06Z"
+      },
+      {
+        "path": ".ai/codex_task_MDREP-FRONTEND-149.md",
+        "kind": "browser_ui_acceptance",
+        "updated_at": "2026-05-11T18:59:06Z"
+      },
+      {
+        "path": ".ai/codex_task_MDREP-FRONTEND-114.md",
+        "kind": "browser_ui_acceptance",
+        "updated_at": "2026-05-11T18:58:49Z"
+      },
+      {
+        "path": ".ai/codex_task_MDREP-FRONTEND-120.md",
+        "kind": "browser_ui_acceptance",
+        "updated_at": "2026-05-11T18:58:49Z"
+      },
+      {
+        "path": ".ai/codex_task_MDREP-FRONTEND-116.md",
+        "kind": "browser_ui_acceptance",
+        "updated_at": "2026-05-11T18:58:49Z"
+      }
+    ],
+    "evidence_required_for_ok": true
+  },
+  "daily_fetch": {
+    "status": "ok",
+    "reason": "launchd_loaded_latest_log_ok",
+    "service": {
+      "label": "com.mattkuo.mdreport.daily-fetch",
+      "loaded": true,
+      "running": false,
+      "pid": null,
+      "last_exit_status": 0,
+      "query_status": "ok"
+    },
+    "plist": {
+      "path": "deploy/com.mattkuo.mdreport.daily-fetch.plist",
+      "exists": true,
+      "label": "com.mattkuo.mdreport.daily-fetch",
+      "run_at_load": true,
+      "keep_alive": false,
+      "program_arguments": [
+        "/bin/bash",
+        "__MDREPORT_ROOT__/scripts/fetch_previous_day.sh"
+      ],
+      "schedule": {
+        "Hour": 0,
+        "Minute": 30
+      }
+    },
+    "latest_log": {
+      "path": "logs/daily_fetch/latest.log",
+      "exists": true,
+      "status": "ok",
+      "end_date": "2026-06-30",
+      "runtime_env": "prod",
+      "task_count": 0
+    }
+  },
+  "runner_control": {
+    "mode": "read_only",
+    "mutations_allowed": false,
+    "operation_card_required_for_mutation": true,
+    "observed_labels": [
+      "com.mattkuo.mdreport.ui-shell",
+      "com.mattkuo.mdreport.daily-fetch",
+      "com.mattkuo.mdreport.codegraph-sync"
+    ],
+    "codegraph_sync": {
+      "service": {
+        "label": "com.mattkuo.mdreport.codegraph-sync",
+        "loaded": true,
+        "running": false,
+        "pid": null,
+        "last_exit_status": 256,
+        "query_status": "ok"
+      },
+      "plist": {
+        "path": "deploy/com.mattkuo.mdreport.codegraph-sync.plist",
+        "exists": true,
+        "label": "com.mattkuo.mdreport.codegraph-sync",
+        "run_at_load": true,
+        "keep_alive": false,
+        "program_arguments": [
+          "/bin/bash",
+          "__MDREPORT_ROOT__/scripts/codegraph_sync_on_change.sh"
+        ],
+        "schedule": {}
+      }
+    }
+  },
+  "inputs": {
+    "ownership_matrix": "docs/loop_ownership_matrix.md",
+    "team_config": "config/teams/mdreport.yaml"
+  }
+}

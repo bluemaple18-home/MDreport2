@@ -1,0 +1,22 @@
+team: mdreport
+external_id: external:mdreport
+summary_artifact: .work/office_hub/external/mdreport/summary.json
+runner_control:
+  mode: read_only
+  mutations_allowed: false
+  operation_card_required_for_mutation: true
+loops:
+  ui_shell:
+    label: com.mattkuo.mdreport.ui-shell
+    plist_template: deploy/com.mattkuo.mdreport.ui-shell.plist
+    stdout_log: logs/ui_shell.out.log
+    stderr_log: logs/ui_shell.err.log
+    evidence_required_for_ok: true
+  daily_fetch:
+    label: com.mattkuo.mdreport.daily-fetch
+    plist_template: deploy/com.mattkuo.mdreport.daily-fetch.plist
+    latest_log: logs/daily_fetch/latest.log
+    evidence_required_for_ok: false
+  codegraph_sync:
+    label: com.mattkuo.mdreport.codegraph-sync
+    plist_template: deploy/com.mattkuo.mdreport.codegraph-sync.plist
