@@ -153,7 +153,15 @@
         margin: 16px 0 0;
       }
 
-      .device-toggle {
+      .toolbar-controls {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        flex-wrap: wrap;
+        justify-content: flex-end;
+      }
+
+      .material-toggle {
         display: inline-flex;
         gap: 6px;
         border: 1px solid var(--line);
@@ -163,56 +171,69 @@
         box-shadow: 0 8px 18px var(--shadow);
       }
 
-      .device-toggle button {
-        display: inline-flex;
-        align-items: center;
-        gap: 7px;
-        min-width: 92px;
-        justify-content: center;
+      .material-toggle button {
         border: 0;
         border-radius: 999px;
         background: transparent;
         color: #4d4d4d;
-        padding: 9px 14px;
+        padding: 9px 13px;
         font-size: 14px;
         font-weight: 800;
         line-height: 1;
         cursor: pointer;
       }
 
-      .device-toggle button::before,
       .demo-actions a::before {
         flex: 0 0 auto;
         content: "";
       }
 
-      .device-toggle button::before {
-        width: 13px;
-        height: 10px;
-        border: 1.8px solid currentColor;
-        border-radius: 2px;
-        box-shadow: 0 4px 0 -2.4px currentColor;
-      }
-
-      .device-toggle button[data-device="mobile"]::before {
-        width: 8px;
-        height: 13px;
-        border-radius: 3px;
-        box-shadow: inset 0 -2px 0 -1px currentColor;
-      }
-
-      .device-toggle button.active {
-        background: var(--teal);
+      .material-toggle button.active {
+        background: #161b22;
         color: #fff;
-        box-shadow: 0 6px 14px #0f766e24;
+        box-shadow: 0 6px 14px #161b2224;
       }
 
-      .device-toggle button[data-device="mobile"].active {
-        background: var(--accent);
-        box-shadow: 0 6px 14px #ff7a1a2e;
+      .taxonomy {
+        margin: 16px 0 0;
+        border-top: 1px solid #e8edf0;
+        border-bottom: 1px solid #e8edf0;
+        padding: 8px 0 10px;
+      }
+
+      .taxonomy-label {
+        flex: 0 0 44px;
+        margin: 0 12px 0 0;
+        color: #60717a;
+        font-size: 12px;
+        font-weight: 900;
+        letter-spacing: 0.08em;
+        text-transform: uppercase;
+        white-space: nowrap;
+      }
+
+      .taxonomy-row {
+        display: flex;
+        align-items: center;
+        position: relative;
+        min-width: 0;
+        min-height: 44px;
+      }
+
+      .taxonomy-row[hidden] {
+        display: none;
+      }
+
+      .taxonomy-row + .taxonomy-row {
+        margin-top: 4px;
+      }
+
+      .taxonomy-row-main {
+        border-bottom: 1px solid #edf1f3;
       }
 
       .typebar-wrap {
+        flex: 1 1 auto;
         position: relative;
         overflow: hidden;
       }
@@ -221,7 +242,7 @@
         display: flex;
         gap: 10px;
         overflow-x: auto;
-        padding: 18px 0 14px;
+        padding: 4px 0;
         scroll-snap-type: x proximity;
         scrollbar-width: none;
       }
@@ -254,6 +275,46 @@
         background: var(--accent-soft);
         color: var(--accent-dark);
         box-shadow: inset 0 -3px 0 #ff7a1a;
+      }
+
+      .taxonomy-row-main .typebar button {
+        border-color: transparent;
+        border-radius: 0;
+        background: transparent;
+        padding: 12px 14px 10px;
+        font-weight: 800;
+        box-shadow: inset 0 -1px 0 transparent;
+      }
+
+      .taxonomy-row-main .typebar button.active {
+        border-color: transparent;
+        background: transparent;
+        color: var(--accent-dark);
+        box-shadow: inset 0 -3px 0 #ff7a1a;
+      }
+
+      .taxonomy-row-child .typebar,
+      .taxonomy-row-detail .typebar {
+        gap: 8px;
+      }
+
+      .taxonomy-row-detail .typebar button {
+        padding: 8px 11px;
+        font-size: 13px;
+      }
+
+      .filter-state {
+        display: inline-flex;
+        align-items: center;
+        gap: 8px;
+        margin: 4px 0 0 56px;
+        color: #60717a;
+        font-size: 12px;
+        font-weight: 800;
+      }
+
+      .filter-state strong {
+        color: #161b22;
       }
 
       @keyframes typebar-peek {
@@ -342,6 +403,26 @@
       }
 
       .media.desktop img {
+        width: min(100%, 132px);
+      }
+
+      .media-placeholder {
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        width: min(100%, 112px);
+        min-height: 180px;
+        border: 1px solid #2d3338;
+        border-radius: 6px;
+        background: #050505;
+        color: #7d858c;
+        font-size: 12px;
+        font-weight: 900;
+        letter-spacing: 0.08em;
+        text-align: center;
+      }
+
+      .media.desktop .media-placeholder {
         width: min(100%, 132px);
       }
 
@@ -620,24 +701,39 @@
           box-shadow: 0 8px 20px #10233410;
         }
 
-        .device-toggle {
-          width: 100%;
-        }
-
-        .device-toggle button {
-          flex: 1 1 0;
-          min-width: 0;
-          padding: 12px 10px;
-          font-size: 16px;
-        }
-
         .typebar-wrap {
+          z-index: 20;
+          margin: 0 -10px 12px;
+          background: color-mix(in srgb, var(--surface) 94%, #ffffff 6%);
+        }
+
+        .taxonomy {
           position: sticky;
           top: 58px;
           z-index: 20;
           margin: 0 -10px 12px;
+          padding: 8px 10px;
           background: color-mix(in srgb, var(--surface) 94%, #ffffff 6%);
           box-shadow: 0 8px 20px #10233412;
+        }
+
+        .taxonomy-row {
+          align-items: center;
+          flex-direction: row;
+          gap: 0;
+          min-height: 46px;
+          padding: 0;
+        }
+
+        .taxonomy-label {
+          flex: 0 0 44px;
+          margin: 0 10px 0 0;
+        }
+
+        .taxonomy .typebar-wrap {
+          width: auto;
+          margin: 0;
+          background: transparent;
         }
 
         .typebar-wrap::before,
@@ -669,8 +765,8 @@
         }
 
         .typebar {
-          gap: 14px;
-          padding: 18px 52px 14px 0;
+          gap: 10px;
+          padding: 6px 52px 6px 0;
         }
 
         .typebar.hint-peek {
@@ -684,8 +780,12 @@
         }
 
         .typebar button {
-          padding: 12px 16px;
-          font-size: 18px;
+          padding: 10px 13px;
+          font-size: 15px;
+        }
+
+        .filter-state {
+          margin-left: 56px;
         }
       }
 
@@ -742,46 +842,78 @@
         </div>
         <div class="search">
           <label for="format-search">搜尋</label>
-          <input id="format-search" name="format-search" type="search" placeholder="格式或 Excel 文案" autocomplete="off" />
+          <input id="format-search" name="format-search" type="search" placeholder="格式或規格" autocomplete="off" />
         </div>
       </header>
 
       <div class="toolbar">
-        <div class="device-toggle" id="device-toggle" aria-label="裝置切換">
-          <button type="button" class="active" data-device="mobile">Mobile</button>
-          <button type="button" data-device="desktop">PC</button>
+        <div class="toolbar-controls">
+          <div class="material-toggle" id="material-toggle" aria-label="素材型態切換">
+            <button type="button" class="active" data-material="all">全部素材</button>
+            <button type="button" data-material="custom">HTML/JS</button>
+          </div>
         </div>
       </div>
 
-      <div class="typebar-wrap">
-        <nav class="typebar" id="typebar" aria-label="廣告格式分類"></nav>
+      <div class="taxonomy">
+        <div class="taxonomy-row taxonomy-row-main">
+          <span class="taxonomy-label">分類</span>
+          <div class="typebar-wrap" data-bar-wrap="main">
+            <nav class="typebar" id="main-typebar" aria-label="廣告大分類"></nav>
+          </div>
+        </div>
+        <div class="taxonomy-row taxonomy-row-child">
+          <span class="taxonomy-label">形式</span>
+          <div class="typebar-wrap" data-bar-wrap="sub">
+            <nav class="typebar" id="sub-typebar" aria-label="廣告形式分類"></nav>
+          </div>
+        </div>
+        <div class="taxonomy-row taxonomy-row-detail" id="detail-row" hidden>
+          <span class="taxonomy-label">尺寸</span>
+          <div class="typebar-wrap" data-bar-wrap="detail">
+            <nav class="typebar" id="detail-typebar" aria-label="廣告尺寸分類"></nav>
+          </div>
+        </div>
+        <div class="filter-state" id="filter-state"></div>
       </div>
       <div id="content" class="content"><div class="empty">載入中</div></div>
     </main>
 
     <script src="multiforce-data/standalone-data.js"></script>
+    <script src="multiforce-data/html-js-performance.js"></script>
+    <script src="multiforce-data/display-format-performance.js"></script>
     <script>
-      const TYPE_ORDER = [
-        "Banner",
-        "文中300x250",
-        "文中320x480",
-        "創意-其他",
-        "創意-蓋版",
-        "置底-非展開",
-        "置底-展開",
-        "桌機置底-展開",
-        "影音摩天",
-        "影音型",
-        "DOOH 與其他",
-        "其他",
-      ];
-      const DEVICE_LABELS = { mobile: "Mobile", desktop: "PC" };
+      const MAIN_TYPES = ["展示型", "創意型", "影音型"];
+      const DISPLAY_SUBTYPES = ["全部", "Banner", "直播廣告"];
+      const DISPLAY_SIZES = ["300x250", "320x480", "300x600", "970x250", "336x280"];
+      const DISPLAY_SIZE_ID_BY_SIZE = {
+        "300x250": "1",
+        "320x480": "7",
+        "300x600": "15",
+        "970x250": "20",
+        "336x280": "42",
+      };
+      const CREATIVE_SUBTYPES = ["全部", "文中300x250", "文中320x480", "置底-非展開", "置底-展開", "蓋板", "創意-Banner", "其他"];
+      const VIDEO_SUBTYPES = ["全部", "影音摩天", "影音廣告", "DOOH"];
+      const SUBTYPES_BY_MAIN = {
+        "展示型": DISPLAY_SUBTYPES,
+        "創意型": CREATIVE_SUBTYPES,
+        "影音型": VIDEO_SUBTYPES,
+      };
+      const DETAIL_BY_SUBTYPE = {
+        "Banner": DISPLAY_SIZES,
+        "直播廣告": DISPLAY_SIZES,
+      };
       let catalog = [];
       let categoryMap = {};
       let excelCopyMap = { bySizeId: {}, byTitle: {} };
       let performanceMap = { byNid: {}, startDay: "", endDay: "" };
-      let activeType = "全部";
-      let activeDevice = "mobile";
+      let htmlJsPerformanceMap = { items: [] };
+      let displayFormatPerformanceMap = { items: [] };
+      let activeMainType = "展示型";
+      let activeSubType = "全部";
+      let activeDetailType = "全部";
+      let activeMaterialType = "all";
       let query = "";
       let typebarHintDismissed = false;
 
@@ -789,9 +921,10 @@
         return String(value || "").trim() || "其他";
       }
 
-      function typeSortKey(value) {
-        const index = TYPE_ORDER.indexOf(normalizeType(value));
-        return index >= 0 ? index : TYPE_ORDER.length;
+      function subtypeSortKey(mainType, value) {
+        const order = SUBTYPES_BY_MAIN[mainType] || [];
+        const index = order.indexOf(normalizeType(value));
+        return index >= 0 ? index : order.length;
       }
 
       function displayCategory(value) {
@@ -805,15 +938,8 @@
         return "";
       }
 
-      function categoryForItem(item) {
-        const candidates = (item.sizeIds || [])
-          .map((sizeId) => categoryMap[String(sizeId)]?.siteCostCategory)
-          .filter((value) => value && String(value).trim());
-        if (!candidates.length) return normalizeType(item.typeTitle);
-        return [...candidates].sort((a, b) => typeSortKey(a) - typeSortKey(b) || a.localeCompare(b, "zh-Hant"))[0];
-      }
-
       function mappedDetailsForItem(item) {
+        if (item.__displayDetail) return [item.__displayDetail];
         const seen = new Set();
         const details = [];
         for (const sizeId of item.sizeIds || []) {
@@ -823,6 +949,201 @@
           details.push(detail);
         }
         return details;
+      }
+
+      function itemText(item) {
+        return [
+          item.title,
+          item.typeTitle,
+          item.description,
+          item.materialTemplate,
+          item.contentType,
+          item.content_type,
+          item.template,
+          item["素材樣板"],
+          ...(item.specs || []).flatMap((spec) => [spec.title, spec.info]),
+        ].join(" ");
+      }
+
+      function materialForDetail(detail) {
+        return String(detail?.material || "").replace(/\s+/g, "").replace(/\*/g, "x").toLowerCase();
+      }
+
+      function normalizeCustomMaterialToken(value) {
+        return String(value || "")
+          .trim()
+          .replace(/蓋版/g, "蓋板")
+          .replace(/[＊*]/g, "x")
+          .replace(/[（）()_\-\s]/g, "")
+          .toLowerCase();
+      }
+
+      function displaySizeIdForSize(size) {
+        return DISPLAY_SIZE_ID_BY_SIZE[String(size || "").toLowerCase()] || "";
+      }
+
+      function hasDisplaySize(item, size) {
+        const target = String(size || "").toLowerCase();
+        if (item.__displaySize) return String(item.__displaySize).toLowerCase() === target;
+        return mappedDetailsForItem(item).some((detail) => materialForDetail(detail) === target);
+      }
+
+      function isLiveAdItem(item) {
+        return /直播廣告|直撥廣告|直播網址/i.test(itemText(item));
+      }
+
+      function isImageAdItem(item) {
+        return /圖像廣告/i.test(String((item.__baseItem || item).title || ""));
+      }
+
+      function htmlJsEntriesForItem(item) {
+        if (item.__htmlJsEntries) return item.__htmlJsEntries;
+        const mainType = mainTypeForItem(item);
+        const htmlEntries = (htmlJsPerformanceMap.items || []).filter((entry) => {
+          const adFormat = normalizeCustomMaterialToken(entry.adFormat);
+          if (mainType === "展示型") return adFormat === normalizeCustomMaterialToken("一般廣告");
+          if (mainType === "創意型") return adFormat === normalizeCustomMaterialToken("創意廣告");
+          return /影音|video|vast|preroll/.test(adFormat);
+        });
+        if (!htmlEntries.length) return [];
+        if (mainType === "展示型" && item.__displaySize) {
+          const displaySizeToken = normalizeCustomMaterialToken(item.__displaySize);
+          const displayFormatToken = normalizeCustomMaterialToken(displayAdFormatForItem(item));
+          return htmlEntries.filter((entry) => (
+            normalizeCustomMaterialToken(entry.material) === displaySizeToken
+            && normalizeCustomMaterialToken(entry.displayFormat) === displayFormatToken
+          ));
+        }
+        const baseItem = item.__baseItem || item;
+        const detailTokens = mappedDetailsForItem(item).flatMap((detail) => [
+          detail.material,
+          detail.siteCostCategory,
+          detail.detailDefinition,
+        ]);
+        const candidateTokens = [
+          item.__displaySize,
+          item.title,
+          item.typeTitle,
+          item.description,
+          baseItem.title,
+          baseItem.typeTitle,
+          ...(baseItem.specs || []).flatMap((spec) => [spec.title, spec.info]),
+          ...detailTokens,
+        ].map(normalizeCustomMaterialToken).filter(Boolean);
+        return htmlEntries.filter((entry) => {
+          const materialToken = normalizeCustomMaterialToken(entry.material);
+          return materialToken && candidateTokens.some((candidateToken) => (
+            candidateToken === materialToken
+            || candidateToken.includes(materialToken)
+            || materialToken.includes(candidateToken)
+          ));
+        });
+      }
+
+      function htmlJsPerformanceForItem(item) {
+        if (item.__htmlJsPerformance) return item.__htmlJsPerformance;
+        const entries = htmlJsEntriesForItem(item);
+        if (!entries.length) return null;
+        const monthly = new Map();
+        for (const entry of entries) {
+          const month = entry.month || String(performanceMap.startDay || "").slice(0, 7);
+          const current = monthly.get(month) || { month, impressions: 0, clicks: 0, dspAmount: 0, rows: 0 };
+          current.impressions += Number(entry.impressions || 0);
+          current.clicks += Number(entry.clicks || 0);
+          current.dspAmount += Number(entry.dspAmount || entry.amount || 0);
+          current.rows += Number(entry.rows || 0);
+          monthly.set(month, current);
+        }
+        const monthlyHistory = [...monthly.values()]
+          .map((row) => ({
+            ...row,
+            ctr: row.impressions > 0 ? (row.clicks / row.impressions) * 100 : 0,
+            cpm: row.impressions > 0 ? (row.dspAmount / row.impressions) * 1000 : 0,
+            cpc: row.clicks > 0 ? row.dspAmount / row.clicks : 0,
+          }))
+          .sort((a, b) => String(b.month || "").localeCompare(String(a.month || "")));
+        return { ...monthlyHistory[0], monthlyHistory, entries };
+      }
+
+      function isCustomMaterialItem(item) {
+        const performance = performanceForItem(item) || {};
+        const directFields = [
+          item.materialTemplate,
+          item.contentType,
+          item.content_type,
+          item.template,
+          item["素材樣板"],
+          performance.materialTemplate,
+          performance.contentType,
+          performance.content_type,
+          performance.template,
+          performance["素材樣板"],
+        ];
+        return directFields.some((value) => String(value || "").trim().toUpperCase() === "HTML/JS")
+          || Boolean(htmlJsPerformanceForItem(item));
+      }
+
+      function mainTypeForItem(item) {
+        const details = mappedDetailsForItem(item);
+        if (details.some((detail) => normalizeType(detail.siteCostCategory) === "影音摩天")) return "影音型";
+        if (details.some((detail) => normalizeType(detail.revenueCostCategory) === "影音型")) return "影音型";
+        if (/創意廣告/i.test(String(item.typeTitle || "")) && !/直播廣告|直撥廣告|圖像廣告|圖文廣告/i.test(String(item.title || ""))) return "創意型";
+        if (details.some((detail) => normalizeType(detail.revenueCostCategory) === "創意型")) return "創意型";
+        if (details.some((detail) => normalizeType(detail.revenueCostCategory) === "展示型")) return "展示型";
+        return "創意型";
+      }
+
+      function displaySubtypeForItem(item) {
+        if (item.__displaySubtype) return item.__displaySubtype;
+        if (isLiveAdItem(item)) return "直播廣告";
+        if (DISPLAY_SIZES.some((size) => hasDisplaySize(item, size))) return "Banner";
+        return "";
+      }
+
+      function creativeSubtypeFromSiteCategory(value) {
+        const type = normalizeType(value);
+        if (type === "文中300x250" || type === "文中320x480") return type;
+        if (type === "置底-非展開") return "置底-非展開";
+        if (type === "置底-展開" || type === "桌機置底-展開") return "置底-展開";
+        if (type === "蓋板" || type === "創意-蓋版") return "蓋板";
+        if (type === "Banner") return "創意-Banner";
+        if (type === "創意-其他") return "其他";
+        return "其他";
+      }
+
+      function creativeSubtypeForItem(item) {
+        const candidates = mappedDetailsForItem(item)
+          .filter((detail) => normalizeType(detail.revenueCostCategory) === "創意型" && normalizeType(detail.siteCostCategory) !== "影音摩天")
+          .map((detail) => creativeSubtypeFromSiteCategory(detail.siteCostCategory));
+        if (candidates.length) {
+          return [...new Set(candidates)].sort((a, b) => subtypeSortKey("創意型", a) - subtypeSortKey("創意型", b) || a.localeCompare(b, "zh-Hant"))[0];
+        }
+        if (/蓋板|蓋版/i.test(`${item.title || ""} ${item.typeTitle || ""}`)) return "蓋板";
+        return "其他";
+      }
+
+      function videoSubtypeForItem(item) {
+        const details = mappedDetailsForItem(item);
+        if (details.some((detail) => normalizeType(detail.siteCostCategory) === "影音摩天")) return "影音摩天";
+        if (details.some((detail) => /dooh/i.test(`${detail.siteCostCategory} ${detail.material} ${detail.definition}`))) return "DOOH";
+        return "影音廣告";
+      }
+
+      function subtypeForItem(item) {
+        const mainType = mainTypeForItem(item);
+        if (mainType === "展示型") return displaySubtypeForItem(item);
+        if (mainType === "創意型") return creativeSubtypeForItem(item);
+        return videoSubtypeForItem(item);
+      }
+
+      function itemMatchesTaxonomy(item) {
+        if (mainTypeForItem(item) !== activeMainType) return false;
+        const subtype = subtypeForItem(item);
+        if (!subtype) return false;
+        if (activeSubType !== "全部" && subtype !== activeSubType) return false;
+        if (activeDetailType !== "全部" && !hasDisplaySize(item, activeDetailType)) return false;
+        if (activeMaterialType === "custom" && !isCustomMaterialItem(item)) return false;
+        return true;
       }
 
       function normalizeCopyKey(value) {
@@ -838,18 +1159,139 @@
       }
 
       function performanceForItem(item) {
-        return performanceMap.byNid?.[String(item.nid)] || null;
+        if (item.__displayPerformance) return item.__displayPerformance;
+        const baseItem = item.__baseItem || item;
+        if (item.__displaySize) {
+          return displayFormatPerformanceForItem(item);
+        }
+        return performanceMap.byNid?.[String(baseItem.nid)] || null;
+      }
+
+      function displayAdFormatForItem(item) {
+        const title = String((item.__baseItem || item).title || "");
+        if (/直播|直撥/i.test(title)) return "直播廣告";
+        if (/圖文/i.test(title)) return "圖文廣告";
+        if (/圖像/i.test(title)) return "圖像廣告";
+        return "";
+      }
+
+      function displayFormatPerformanceForItem(item) {
+        if (!item.__displaySize) return null;
+        const adFormat = displayAdFormatForItem(item);
+        if (!adFormat) return null;
+        const entries = (displayFormatPerformanceMap.items || []).filter((entry) => (
+          normalizeType(entry.adFormat) === adFormat
+          && normalizeCustomMaterialToken(entry.material) === normalizeCustomMaterialToken(item.__displaySize)
+        ));
+        if (!entries.length) return null;
+        const monthlyHistory = [...entries].sort((a, b) => String(b.month || "").localeCompare(String(a.month || "")));
+        return { ...monthlyHistory[0], monthlyHistory };
       }
 
       function carouselForItem(item) {
-        return (item.carousels || []).find((entry) => entry.device === activeDevice) || null;
+        const baseItem = item.__baseItem || item;
+        const carousels = baseItem.carousels || [];
+        const preferredCarousel = (entries) => entries.find((entry) => entry.device === "mobile") || entries.find((entry) => entry.device === "desktop") || entries[0] || null;
+        if (item.__displaySize) {
+          const target = String(item.__displaySize).replace(/\s+/g, "").toLowerCase();
+          const matchedCarousels = carousels.filter((entry) => {
+            return [entry.localGif, entry.gifUrl, entry.demoLink, entry.id]
+              .some((value) => String(value || "").replace(/\s+/g, "").replace(/\*/g, "x").toLowerCase().includes(target));
+          });
+          const matchedCarousel = preferredCarousel(matchedCarousels);
+          if (matchedCarousel) return matchedCarousel;
+          if (target === "300x250") {
+            return preferredCarousel(carousels);
+          }
+          return null;
+        }
+        return preferredCarousel(carousels);
       }
 
       function isDisplayableItem(item) {
-        return Boolean(performanceForItem(item)) && Boolean(carouselForItem(item));
+        return Boolean(performanceForItem(item)) || Boolean(htmlJsPerformanceForItem(item));
+      }
+
+      function hasCardPerformance(item) {
+        if (item.__displaySize && activeMaterialType !== "custom") {
+          return true;
+        }
+        if (activeMaterialType !== "custom") {
+          return Boolean(performanceForItem(item));
+        }
+        return Boolean(performanceForItem(item)) || Boolean(htmlJsPerformanceForItem(item));
+      }
+
+      function expandDisplayItem(item) {
+        if (mainTypeForItem(item) !== "展示型") return [item];
+        const subtype = displaySubtypeForItem(item);
+        if (!subtype) return [];
+        const mappedBySize = new Map(
+          mappedDetailsForItem(item)
+            .filter((detail) => DISPLAY_SIZES.includes(materialForDetail(detail)))
+            .map((detail) => [materialForDetail(detail), detail])
+        );
+        const sizes = isImageAdItem(item) ? DISPLAY_SIZES : [...mappedBySize.keys()];
+        const details = sizes.map((size) => mappedBySize.get(size) || {
+          sizeId: displaySizeIdForSize(size) || `virtual-${item.nid}-${size}`,
+          material: size,
+          siteCostCategory: "Banner",
+          revenueCostCategory: "展示型",
+          definition: "展示型",
+          detailDefinition: `【展示型】${size}`,
+        });
+        if (!details.length) return [];
+        return details.map((detail) => {
+          const size = materialForDetail(detail);
+          return {
+            ...item,
+            title: `${item.title} ${size}`,
+            sizeIds: [detail.sizeId],
+            __baseItem: item,
+            __displayDetail: detail,
+            __displaySize: size,
+            __displayPerformanceSizeId: displaySizeIdForSize(size) || String(detail.sizeId || ""),
+            __displaySubtype: subtype,
+            __displayPerformance: null,
+          };
+        });
+      }
+
+      function uniqueCardKey(item) {
+        const baseItem = item.__baseItem || item;
+        return [
+          mainTypeForItem(item),
+          subtypeForItem(item),
+          item.__displaySize || "",
+          normalizeCustomMaterialToken(item.title),
+          (item.sizeIds || baseItem.sizeIds || []).map(String).sort().join(","),
+        ].join("|");
+      }
+
+      function dedupeCards(items) {
+        const seen = new Set();
+        return items.filter((item) => {
+          const key = uniqueCardKey(item);
+          if (seen.has(key)) return false;
+          seen.add(key);
+          return true;
+        });
+      }
+
+      function getFilterableItems() {
+        const items = catalog.filter(isDisplayableItem).flatMap(expandDisplayItem).filter(hasCardPerformance);
+        return dedupeCards(items);
       }
 
       function compareItemsByPerformance(a, b) {
+        if (activeMaterialType === "custom") {
+          const aHtmlPerformance = htmlJsPerformanceForItem(a) || {};
+          const bHtmlPerformance = htmlJsPerformanceForItem(b) || {};
+          const impressionsDiff = Number(bHtmlPerformance.impressions || 0) - Number(aHtmlPerformance.impressions || 0);
+          if (impressionsDiff) return impressionsDiff;
+          const cpcDiff = Number(aHtmlPerformance.cpc || 0) - Number(bHtmlPerformance.cpc || 0);
+          if (cpcDiff) return cpcDiff;
+        }
         const aPerformance = performanceForItem(a) || {};
         const bPerformance = performanceForItem(b) || {};
         const impressionsDiff = Number(bPerformance.impressions || 0) - Number(aPerformance.impressions || 0);
@@ -862,6 +1304,13 @@
       function groupSortMetric(items) {
         const sorted = [...items].sort(compareItemsByPerformance);
         const topItem = sorted[0] || {};
+        if (activeMaterialType === "custom") {
+          const htmlPerformance = htmlJsPerformanceForItem(topItem) || {};
+          return {
+            impressions: Number(htmlPerformance.impressions || 0),
+            cpc: Number(htmlPerformance.cpc || 0),
+          };
+        }
         const performance = performanceForItem(topItem) || {};
         return {
           impressions: Number(performance.impressions || 0),
@@ -938,9 +1387,73 @@
         return `<span class="metric-delta ${delta.className}" title="相較前兩月原始數據重算基準"><span>${prefix}${escapeHtml(value)}</span><span>${escapeHtml(percentValue)}</span></span>`;
       }
 
+      function renderPerformanceBlock(performance, label) {
+        if (!performance) return "";
+        const history = [...(performance.monthlyHistory || [])].sort((a, b) => String(b.month || "").localeCompare(String(a.month || "")));
+        const latestPerformance = history[0] || performance;
+        const previousPerformance = history.slice(1);
+        const baselineRows = previousPerformance.slice(0, 2);
+        return `
+          <div class="performance" aria-label="${escapeHtml(label)}">
+            <div class="metric-row">
+              <div class="metric">
+                <span class="metric-label">曝光</span>
+                <span class="metric-value">${escapeHtml(formatInteger(latestPerformance.impressions))}</span>
+              </div>
+            </div>
+            <span class="metric-month">${escapeHtml(formatMonthLabel(latestPerformance.month))}</span>
+            <div class="metric-row compact">
+              <div class="metric">
+                <span class="metric-label">CPM</span>
+                <span class="metric-value">$${escapeHtml(formatCurrency(latestPerformance.cpm))}</span>
+                ${renderMetricDelta("cpm", latestPerformance, baselineRows)}
+              </div>
+              <div class="metric">
+                <span class="metric-label">CTR</span>
+                <span class="metric-value">${escapeHtml(formatPercent(latestPerformance.ctr))}</span>
+                ${renderMetricDelta("ctr", latestPerformance, baselineRows)}
+              </div>
+              <div class="metric">
+                <span class="metric-label">CPC</span>
+                <span class="metric-value">$${escapeHtml(formatCurrency(latestPerformance.cpc))}</span>
+                ${renderMetricDelta("cpc", latestPerformance, baselineRows)}
+              </div>
+            </div>
+            ${previousPerformance.length ? `
+              <details class="history">
+                <summary>前 ${previousPerformance.length} 個月成效</summary>
+                ${previousPerformance.map((monthPerformance) => `
+                  <div class="history-month">
+                    <span class="metric-month">${escapeHtml(formatMonthLabel(monthPerformance.month))}</span>
+                    <div class="metric-row compact">
+                      <div class="metric">
+                        <span class="metric-label">CPM</span>
+                        <span class="metric-value">$${escapeHtml(formatCurrency(monthPerformance.cpm))}</span>
+                      </div>
+                      <div class="metric">
+                        <span class="metric-label">CTR</span>
+                        <span class="metric-value">${escapeHtml(formatPercent(monthPerformance.ctr))}</span>
+                      </div>
+                      <div class="metric">
+                        <span class="metric-label">CPC</span>
+                        <span class="metric-value">$${escapeHtml(formatCurrency(monthPerformance.cpc))}</span>
+                      </div>
+                    </div>
+                  </div>
+                `).join("")}
+              </details>
+            ` : ""}
+          </div>
+        `;
+      }
+
       function localAssetPath(path) {
         const value = String(path || "");
         if (!value || /^https?:\/\//i.test(value) || value.startsWith("data:")) return value;
+        if (location.pathname.includes("/ad-format-performance-hub/")) {
+          if (value.startsWith("/multiforce-data/")) return `multiforce-data/${value.slice("/multiforce-data/".length)}`;
+          if (value.startsWith("/multiforce-gifs/")) return `multiforce-gifs/${value.slice("/multiforce-gifs/".length)}`;
+        }
         if (location.protocol !== "file:") return value;
         if (value.startsWith("/multiforce-data/")) return `multiforce-data/${value.slice("/multiforce-data/".length)}`;
         if (value.startsWith("/multiforce-gifs/")) return `multiforce-gifs/${value.slice("/multiforce-gifs/".length)}`;
@@ -962,22 +1475,48 @@
           .replace(/'/g, "&#039;");
       }
 
-      function getTypeCounts() {
-        const counts = new Map();
-        for (const item of catalog.filter(isDisplayableItem)) {
-          const type = categoryForItem(item);
-          counts.set(type, (counts.get(type) || 0) + 1);
-        }
-        return Array.from(counts.entries())
-          .map(([type, count]) => ({ type, count }))
-          .sort((a, b) => typeSortKey(a.type) - typeSortKey(b.type) || a.type.localeCompare(b.type, "zh-Hant"));
+      function countItems(predicate) {
+        return getFilterableItems().filter((item) => {
+          if (activeMaterialType === "custom" && !isCustomMaterialItem(item)) return false;
+          return predicate(item);
+        }).length;
+      }
+
+      function getMainTypeCounts() {
+        return MAIN_TYPES.map((type) => ({
+          type,
+          count: countItems((item) => mainTypeForItem(item) === type && Boolean(subtypeForItem(item))),
+        }));
+      }
+
+      function getSubtypeCounts() {
+        const subtypes = SUBTYPES_BY_MAIN[activeMainType] || ["全部"];
+        return subtypes.map((type) => ({
+          type,
+          count: countItems((item) => (
+            mainTypeForItem(item) === activeMainType
+            && Boolean(subtypeForItem(item))
+            && (type === "全部" || subtypeForItem(item) === type)
+          )),
+        }));
+      }
+
+      function getDetailCounts() {
+        const details = DETAIL_BY_SUBTYPE[activeSubType] || [];
+        return details.map((type) => ({
+          type,
+          count: countItems((item) => (
+            mainTypeForItem(item) === activeMainType
+            && subtypeForItem(item) === activeSubType
+            && hasDisplaySize(item, type)
+          )),
+        }));
       }
 
       function getVisibleItems() {
         const token = query.trim().toLowerCase();
-        return catalog
-          .filter((item) => activeType === "全部" || categoryForItem(item) === activeType)
-          .filter(isDisplayableItem)
+        return getFilterableItems()
+          .filter(itemMatchesTaxonomy)
           .filter((item) => {
             if (!token) return true;
             const mappedDetails = mappedDetailsForItem(item);
@@ -985,7 +1524,9 @@
               item.title,
               item.typeTitle,
               (item.sizeIds || []).join(" "),
-              categoryForItem(item),
+              mainTypeForItem(item),
+              subtypeForItem(item),
+              activeDetailType,
               excelCopyForItem(item),
               performanceForItem(item)?.matchedSizeIds?.join(" ") || "",
               mappedDetails.map((detail) => `${detail.material} ${detail.siteCostCategory} ${detail.detailDefinition}`).join(" "),
@@ -994,56 +1535,100 @@
           .sort(compareItemsByPerformance);
       }
 
-      function renderTypebar() {
-        const typebar = document.getElementById("typebar");
-        const counts = getTypeCounts();
-        const options = [{ type: "全部", count: catalog.filter(isDisplayableItem).length }, ...counts];
-        typebar.innerHTML = options.map(({ type, count }) => `
-          <button type="button" class="${type === activeType ? "active" : ""}" data-type="${escapeHtml(type)}">
+      function renderTypebarElement(id, options, activeValue, dataName) {
+        const typebar = document.getElementById(id);
+        typebar.innerHTML = options.filter(({ count }) => count > 0).map(({ type, count }) => `
+          <button type="button" class="${type === activeValue ? "active" : ""}" data-${dataName}="${escapeHtml(type)}">
             ${escapeHtml(displayCategory(type))}<span>${count}</span>
           </button>
         `).join("");
+      }
+
+      function renderTypebars() {
+        const mainOptions = getMainTypeCounts();
+        if (!mainOptions.some(({ type, count }) => type === activeMainType && count > 0)) {
+          activeMainType = mainOptions.find(({ count }) => count > 0)?.type || MAIN_TYPES[0];
+          activeSubType = "全部";
+          activeDetailType = "全部";
+        }
+        renderTypebarElement("main-typebar", mainOptions, activeMainType, "main-type");
+
+        const subtypeOptions = getSubtypeCounts();
+        if (!subtypeOptions.some(({ type, count }) => type === activeSubType && count > 0)) {
+          activeSubType = subtypeOptions.find(({ type, count }) => type === "全部" && count > 0)?.type
+            || subtypeOptions.find(({ count }) => count > 0)?.type
+            || "全部";
+          activeDetailType = "全部";
+        }
+        renderTypebarElement("sub-typebar", subtypeOptions, activeSubType, "sub-type");
+
+        const detailOptions = getDetailCounts();
+        const detailRow = document.getElementById("detail-row");
+        if (activeDetailType !== "全部" && !detailOptions.some(({ type, count }) => type === activeDetailType && count > 0)) {
+          activeDetailType = "全部";
+        }
+        detailRow.hidden = !detailOptions.some(({ count }) => count > 0);
+        renderTypebarElement("detail-typebar", detailOptions, activeDetailType, "detail-type");
+        document.querySelectorAll("#material-toggle button[data-material]").forEach((button) => {
+          button.classList.toggle("active", button.dataset.material === activeMaterialType);
+        });
+        const state = document.getElementById("filter-state");
+        state.innerHTML = `
+          <span>目前：<strong>${escapeHtml(activeMainType)}</strong>${activeSubType !== "全部" ? ` / <strong>${escapeHtml(activeSubType)}</strong>` : ""}${activeDetailType !== "全部" ? ` / <strong>${escapeHtml(activeDetailType)}</strong>` : ""}</span>
+          ${activeMaterialType === "custom" ? "<span>已篩選：<strong>客製化素材 HTML/JS</strong></span>" : ""}
+        `;
         requestAnimationFrame(() => {
-          updateTypebarHint();
+          updateTypebarHints();
           startTypebarPeekHint();
         });
       }
 
-      function updateTypebarHint() {
-        const typebar = document.getElementById("typebar");
+      function updateTypebarHint(typebar) {
         const wrap = typebar.closest(".typebar-wrap");
         const maxScroll = typebar.scrollWidth - typebar.clientWidth;
         wrap.classList.toggle("can-left", typebar.scrollLeft > 4);
         wrap.classList.toggle("can-right", maxScroll > 4 && typebar.scrollLeft < maxScroll - 4);
       }
 
+      function updateTypebarHints() {
+        document.querySelectorAll(".typebar").forEach(updateTypebarHint);
+      }
+
       function startTypebarPeekHint() {
-        const typebar = document.getElementById("typebar");
-        if (typebarHintDismissed || typebar.scrollWidth <= typebar.clientWidth) return;
-        typebar.classList.add("hint-peek");
-        window.setTimeout(() => typebar.classList.remove("hint-peek"), 2900);
+        if (typebarHintDismissed) return;
+        document.querySelectorAll(".typebar").forEach((typebar) => {
+          if (typebar.scrollWidth <= typebar.clientWidth) return;
+          typebar.classList.add("hint-peek");
+          window.setTimeout(() => typebar.classList.remove("hint-peek"), 2900);
+        });
       }
 
       function dismissTypebarPeekHint() {
         typebarHintDismissed = true;
-        document.getElementById("typebar").classList.remove("hint-peek");
+        document.querySelectorAll(".typebar").forEach((typebar) => typebar.classList.remove("hint-peek"));
       }
 
       function renderContent() {
         const content = document.getElementById("content");
         const visibleItems = getVisibleItems();
+        if (!visibleItems.length) {
+          content.innerHTML = `<div class="empty">沒有符合條件的廣告格式</div>`;
+          return;
+        }
         let grouped = [];
-        if (activeType === "全部") {
-          grouped = [{ type: "全部", items: visibleItems }];
+        if (activeDetailType !== "全部") {
+          grouped = [{ type: activeDetailType, items: visibleItems }];
+        } else if (activeSubType !== "全部") {
+          grouped = [{ type: activeSubType, items: visibleItems }];
         } else {
           const groups = new Map();
           for (const item of visibleItems) {
-            const type = categoryForItem(item);
+            const type = subtypeForItem(item) || "其他";
             groups.set(type, [...(groups.get(type) || []), item]);
           }
           grouped = Array.from(groups.entries())
             .map(([type, items]) => ({ type, items: [...items].sort(compareItemsByPerformance) }))
-            .sort(compareGroupsByPerformance);
+            .sort((a, b) => subtypeSortKey(activeMainType, a.type) - subtypeSortKey(activeMainType, b.type) || compareGroupsByPerformance(a, b));
         }
         if (!grouped.length) {
           content.innerHTML = `<div class="empty">沒有符合條件的廣告格式</div>`;
@@ -1069,20 +1654,23 @@
         const carousel = carouselForItem(item);
         const excelCopy = excelCopyForItem(item);
         const performance = performanceForItem(item);
-        const history = [...(performance?.monthlyHistory || [])].sort((a, b) => String(b.month || "").localeCompare(String(a.month || "")));
-        const latestPerformance = history[0] || performance;
-        const previousPerformance = history.slice(1);
-        const baselineRows = previousPerformance.slice(0, 2);
+        const htmlJsPerformance = activeMaterialType === "custom" ? htmlJsPerformanceForItem(item) : null;
+        const splitDisplayPerformanceUnavailable = !htmlJsPerformance && !performance && item.__displaySize;
         const mediaClass = carousel?.device === "desktop" ? "media desktop" : "media";
+        const media = carousel ? `
+          <img src="${escapeHtml(localAssetPath(carousel.localGif || ""))}" alt="${escapeHtml(item.title)}" loading="lazy" />
+        ` : `
+          <div class="media-placeholder" aria-label="無對應素材圖">NO IMAGE</div>
+        `;
         const demoAction = carousel ? `
           <a class="device-${escapeHtml(carousel.device || "demo")}" href="${escapeHtml(buildDemoHref(item, carousel))}" target="_blank" rel="noreferrer">
-            ${escapeHtml(DEVICE_LABELS[carousel.device] || carousel.device || "Demo")} Demo
+            Demo
           </a>
         ` : "";
         return `
           <article class="card">
             <div class="${mediaClass}">
-              <img src="${escapeHtml(localAssetPath(carousel?.localGif || ""))}" alt="${escapeHtml(item.title)}" loading="lazy" />
+              ${media}
             </div>
             <div class="body">
               <div class="title-row">
@@ -1092,79 +1680,31 @@
                 <div class="demo-actions" aria-label="Live Demo">${demoAction}</div>
               </div>
               ${excelCopy ? `<p class="copy">${escapeHtml(excelCopy)}</p>` : ""}
-              ${performance ? `
-                <div class="performance" aria-label="月報成效">
+              ${htmlJsPerformance ? renderPerformanceBlock(htmlJsPerformance, "HTML/JS 成效") : splitDisplayPerformanceUnavailable ? `
+                <div class="performance" aria-label="成效拆分不可用">
                   <div class="metric-row">
                     <div class="metric">
                       <span class="metric-label">曝光</span>
-                      <span class="metric-value">${escapeHtml(formatInteger(latestPerformance.impressions))}</span>
+                      <span class="metric-value">無交集資料</span>
                     </div>
                   </div>
-                  <span class="metric-month">${escapeHtml(formatMonthLabel(latestPerformance.month))}</span>
-                  <div class="metric-row compact">
-                    <div class="metric">
-                      <span class="metric-label">CPM</span>
-                      <span class="metric-value">$${escapeHtml(formatCurrency(latestPerformance.cpm))}</span>
-                      ${renderMetricDelta("cpm", latestPerformance, baselineRows)}
-                    </div>
-                    <div class="metric">
-                      <span class="metric-label">CTR</span>
-                      <span class="metric-value">${escapeHtml(formatPercent(latestPerformance.ctr))}</span>
-                      ${renderMetricDelta("ctr", latestPerformance, baselineRows)}
-                    </div>
-                    <div class="metric">
-                      <span class="metric-label">CPC</span>
-                      <span class="metric-value">$${escapeHtml(formatCurrency(latestPerformance.cpc))}</span>
-                      ${renderMetricDelta("cpc", latestPerformance, baselineRows)}
-                    </div>
-                  </div>
-                  ${previousPerformance.length ? `
-                    <details class="history">
-                      <summary>前 ${previousPerformance.length} 個月成效</summary>
-                      ${previousPerformance.map((monthPerformance) => `
-                        <div class="history-month">
-                          <span class="metric-month">${escapeHtml(formatMonthLabel(monthPerformance.month))}</span>
-                          <div class="metric-row compact">
-                            <div class="metric">
-                              <span class="metric-label">CPM</span>
-                              <span class="metric-value">$${escapeHtml(formatCurrency(monthPerformance.cpm))}</span>
-                            </div>
-                            <div class="metric">
-                              <span class="metric-label">CTR</span>
-                              <span class="metric-value">${escapeHtml(formatPercent(monthPerformance.ctr))}</span>
-                            </div>
-                            <div class="metric">
-                              <span class="metric-label">CPC</span>
-                              <span class="metric-value">$${escapeHtml(formatCurrency(monthPerformance.cpc))}</span>
-                            </div>
-                          </div>
-                        </div>
-                      `).join("")}
-                    </details>
-                  ` : ""}
+                  <span class="metric-month">目前資料只有格式總量或尺寸總量，沒有格式 × 尺寸曝光</span>
                 </div>
-              ` : ""}
+              ` : renderPerformanceBlock(performance, "月報成效")}
             </div>
           </article>
         `;
       }
 
       function render() {
-        renderDeviceToggle();
         const performanceItems = catalog.filter(isDisplayableItem);
         document.getElementById("format-count").textContent = performanceItems.length;
         document.getElementById("gif-count").textContent = performanceItems.length;
         const startMonth = String(performanceMap.startDay || "").slice(0, 7);
         document.getElementById("period-label").textContent = startMonth ? ` · ${startMonth}` : "";
         document.getElementById("total-label").textContent = ` · 全部 ${catalog.length} 種格式 / ${catalog.reduce((sum, item) => sum + (item.carousels || []).length, 0)} 個 GIF`;
-        renderTypebar();
+        renderTypebars();
         renderContent();
-      }
-
-      function renderDeviceToggle() {
-        document.querySelectorAll("#device-toggle button[data-device]").forEach((button) => {
-          button.classList.toggle("active", button.dataset.device === activeDevice);
-        });
       }
 
       function scrollToContentTop() {
@@ -1186,6 +1726,8 @@
             categoryMap = data.categoryMap || {};
             excelCopyMap = data.excelCopyMap || { bySizeId: {}, byTitle: {} };
             performanceMap = data.performanceMap || { byNid: {}, startDay: "", endDay: "" };
+            htmlJsPerformanceMap = window.MULTIFORCE_HTML_JS_PERFORMANCE || { items: [] };
+            displayFormatPerformanceMap = window.MULTIFORCE_DISPLAY_FORMAT_PERFORMANCE || { items: [] };
             render();
             return;
           }
@@ -1200,6 +1742,8 @@
           categoryMap = await mapResp.json();
           excelCopyMap = await copyResp.json();
           performanceMap = await performanceResp.json();
+          htmlJsPerformanceMap = window.MULTIFORCE_HTML_JS_PERFORMANCE || { items: [] };
+          displayFormatPerformanceMap = window.MULTIFORCE_DISPLAY_FORMAT_PERFORMANCE || { items: [] };
           render();
         } catch (error) {
           document.getElementById("content").innerHTML = `<div class="empty">GIF catalog 讀取失敗</div>`;
@@ -1210,27 +1754,48 @@
         query = event.target.value;
         renderContent();
       });
-      document.getElementById("device-toggle").addEventListener("click", (event) => {
-        const button = event.target.closest("button[data-device]");
-        if (!button || button.dataset.device === activeDevice) return;
-        activeDevice = button.dataset.device;
+      document.getElementById("main-typebar").addEventListener("click", (event) => {
+        const button = event.target.closest("button[data-main-type]");
+        if (!button || button.dataset.mainType === activeMainType) return;
+        activeMainType = button.dataset.mainType;
+        activeSubType = "全部";
+        activeDetailType = "全部";
         render();
         requestAnimationFrame(scrollToContentTop);
       });
-      document.getElementById("typebar").addEventListener("click", (event) => {
-        const button = event.target.closest("button[data-type]");
+      document.getElementById("sub-typebar").addEventListener("click", (event) => {
+        const button = event.target.closest("button[data-sub-type]");
         if (!button) return;
-        activeType = button.dataset.type;
+        activeSubType = button.dataset.subType;
+        activeDetailType = "全部";
         render();
         requestAnimationFrame(scrollToContentTop);
       });
-      document.getElementById("typebar").addEventListener("scroll", () => {
-        updateTypebarHint();
-      }, { passive: true });
-      document.getElementById("typebar").addEventListener("pointerdown", dismissTypebarPeekHint, { passive: true });
-      document.getElementById("typebar").addEventListener("touchstart", dismissTypebarPeekHint, { passive: true });
+      document.getElementById("detail-typebar").addEventListener("click", (event) => {
+        const button = event.target.closest("button[data-detail-type]");
+        if (!button) return;
+        activeDetailType = button.dataset.detailType;
+        render();
+        requestAnimationFrame(scrollToContentTop);
+      });
+      document.getElementById("material-toggle").addEventListener("click", (event) => {
+        const button = event.target.closest("button[data-material]");
+        if (!button || button.dataset.material === activeMaterialType) return;
+        activeMaterialType = button.dataset.material;
+        activeSubType = "全部";
+        activeDetailType = "全部";
+        render();
+        requestAnimationFrame(scrollToContentTop);
+      });
+      document.querySelectorAll(".typebar").forEach((typebar) => {
+        typebar.addEventListener("scroll", () => {
+          updateTypebarHint(typebar);
+        }, { passive: true });
+        typebar.addEventListener("pointerdown", dismissTypebarPeekHint, { passive: true });
+        typebar.addEventListener("touchstart", dismissTypebarPeekHint, { passive: true });
+      });
       window.addEventListener("resize", () => {
-        updateTypebarHint();
+        updateTypebarHints();
         startTypebarPeekHint();
       });
       init();
