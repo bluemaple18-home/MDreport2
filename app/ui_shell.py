@@ -1317,6 +1317,10 @@ def _resolve_frontend_asset(path: str) -> Path | None:
     candidate = (frontend_root / relative).resolve()
     if candidate.is_dir():
         candidate = (candidate / "index.html").resolve()
+    if relative in {"ad-format-performance-hub/external.html", "ad-format-performance-hub/internal.html"}:
+        hub_index = (frontend_root / "ad-format-performance-hub" / "index.html").resolve()
+        if hub_index.exists() and hub_index.is_file():
+            candidate = hub_index
     if (not candidate.exists() or not candidate.is_file()) and relative.startswith("multiforce-gifs/"):
         candidate = (frontend_root / "ad-format-performance-hub" / relative).resolve()
     if not str(candidate).startswith(str(frontend_root)):

@@ -3428,6 +3428,20 @@ class UiShellTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "前面的帳號"):
             ui_shell_module._normalize_external_auth_email("buyer@clickforce.com.tw")
 
+    def test_ad_format_hub_external_path_serves_index_asset_when_available(self) -> None:
+        with tempfile.TemporaryDirectory() as frontend_dist:
+            hub_dir = Path(frontend_dist) / "ad-format-performance-hub"
+            hub_dir.mkdir(parents=True)
+            external_path = hub_dir / "external.html"
+            index_path = hub_dir / "index.html"
+            external_path.write_text("<!doctype html><title>Redirect Shell</title>", encoding="utf-8")
+            index_path.write_text("<!doctype html><title>Hub App</title>", encoding="utf-8")
+
+            with patch.object(ui_shell_module, "FRONTEND_DIST_DIR", Path(frontend_dist)):
+                resolved = ui_shell_module._resolve_frontend_asset("/ad-format-performance-hub/external.html")
+
+            self.assertEqual(resolved, index_path.resolve())
+
     def test_ui_shell_root_serves_frontend_entry_when_dist_exists(self) -> None:
         frontend_index = ui_shell_module.FRONTEND_DIST_DIR / "index.html"
         if not frontend_index.exists():

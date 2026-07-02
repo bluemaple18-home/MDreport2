@@ -883,7 +883,11 @@
     <script src="multiforce-data/html-js-performance.js"></script>
     <script src="multiforce-data/display-format-performance.js"></script>
     <script>
-      const AUDIENCE_MODE = new URLSearchParams(window.location.search).get("audience") === "external" ? "external" : "internal";
+      const pathAudience = window.location.pathname.endsWith("/external.html")
+        ? "external"
+        : (window.location.pathname.endsWith("/internal.html") ? "internal" : "");
+      const queryAudience = new URLSearchParams(window.location.search).get("audience") === "external" ? "external" : "";
+      const AUDIENCE_MODE = pathAudience || queryAudience || "internal";
       const MAIN_TYPES = ["展示型", "創意型", "影音型"];
       const DISPLAY_SUBTYPES = ["全部", "Banner", "直播廣告"];
       const DISPLAY_SIZES = ["300x250", "320x480", "300x600", "970x250", "336x280"];
