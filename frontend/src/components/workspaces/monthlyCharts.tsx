@@ -1193,29 +1193,25 @@ export function MonthlyChartsWorkspace({ snapshot, busy }: Props) {
     if (!el) return;
     const html = `<style>${COPY_STYLE}</style><div class="monthly-copy-payload">${el.innerHTML}</div>`;
     const text = el.innerText || "";
-    const fallbackCopied = copyHtmlSelectionFallback(html);
     try {
-      const png = await renderElementToPngBlob(el);
       if (!("ClipboardItem" in window) || !navigator.clipboard?.write) {
         throw new Error("image clipboard unavailable");
       }
       await navigator.clipboard.write([
         new ClipboardItem({
-          "image/png": png,
+          "image/png": renderElementToPngBlob(el),
         }),
       ]);
       setCopiedAssetId(assetId);
       setCopyNotice("");
       clearCopyFeedbackLater(assetId);
     } catch {
-      if (!fallbackCopied) {
-        const copied = await copyHtmlOrTextFallback(html, text);
-        if (!copied) {
-          setCopiedAssetId("");
-          setCopyNotice("複製失敗，請改用瀏覽器手動選取素材。");
-          clearCopyFeedbackLater(assetId);
-          return;
-        }
+      const copied = await copyHtmlOrTextFallback(html, text);
+      if (!copied) {
+        setCopiedAssetId("");
+        setCopyNotice("複製失敗，請改用瀏覽器手動選取素材。");
+        clearCopyFeedbackLater(assetId);
+        return;
       }
       setCopiedAssetId("");
       setCopyNotice("圖片複製失敗，已改複製文字/HTML。");
