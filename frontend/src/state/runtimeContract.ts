@@ -99,7 +99,7 @@ const WORKFLOW_PERIOD_POLICIES: Record<Workflow, WorkflowPeriodPolicy> = {
   },
   ssp: {
     allowedPresets: ["custom", "current_month", "last_14_days"],
-    defaultPreset: "current_month",
+    defaultPreset: "last_14_days",
   },
   monthly: {
     allowedPresets: ["custom"],
@@ -108,7 +108,7 @@ const WORKFLOW_PERIOD_POLICIES: Record<Workflow, WorkflowPeriodPolicy> = {
 };
 
 const MAIN_TAB_PERIOD_PRESET_OVERRIDES: Partial<Record<MainTab, PeriodPreset>> = {
-  ssp_anomaly: "current_month",
+  ssp_anomaly: "last_14_days",
 };
 
 const PERIOD_AWARE_FRAME_TABS: ReadonlySet<MainTab> = new Set([
@@ -284,9 +284,9 @@ export function buildDefaultPeriodState(workflow: Workflow = "dsp"): PeriodState
     };
   }
   if (workflow === "ssp") {
-    const range = currentMonthThroughYesterdayRange();
+    const range = lastNDaysRange(14);
     return {
-      preset: "current_month",
+      preset: "last_14_days",
       weekStart: range.weekStart,
       weekEnd: range.weekEnd,
       label: `${range.weekStart} ~ ${range.weekEnd}`,
@@ -534,10 +534,12 @@ export function restorePersistedState(): PersistedState {
     || parseSubTab(sessionParsed.route?.subTab || null)
     || defaultRouteState.subTab;
   const subTab = normalizeSubTabByMainTab(mainTab, restoredSubTab);
+  const queryPeriodPreset = parsePeriodPreset(params.get(QUERY_KEYS.periodPreset));
+  const sessionPeriodPreset = parsePeriodPreset(sessionParsed.period?.preset || null);
   const periodPreset = normalizePeriodPresetByWorkflow(
     workflow,
-    parsePeriodPreset(params.get(QUERY_KEYS.periodPreset))
-      || parsePeriodPreset(sessionParsed.period?.preset || null),
+    queryPeriodPreset
+      || (workflow === "ssp" && sessionPeriodPreset === "current_month" ? null : sessionPeriodPreset),
     workflowFallbackPeriod.preset,
   );
 

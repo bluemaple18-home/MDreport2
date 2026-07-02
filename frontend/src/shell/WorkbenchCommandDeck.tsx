@@ -259,7 +259,7 @@ export function WorkbenchCommandDeck({
   const periodSubtitle = isMonthlyWorkflow
     ? "月報素材依日期區間換算月份範圍，可自由控制要顯示的月份。"
     : isSspWorkflow
-    ? "SSP 預設本月，可自由拉取日期區間"
+    ? "SSP 預設最近 14 天，可自由拉取日期區間"
     : "DSP 週期篩選（以完整週為單位）";
   const sspPeriodModeText = periodPreset === "custom" ? "目前：自訂區間" : periodPreset === "current_month" ? "目前：本月" : "目前：最近 14 天";
   const monthlyPeriodModeText = `最新月：${periodWeekEnd.slice(0, 7) || "未選"}`;

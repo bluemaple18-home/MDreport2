@@ -321,6 +321,28 @@ test("ssp current_month on month first uses the previous full month", () => {
   assert.equal(restored.period.weekEnd, "2026-06-30");
 });
 
+test("ssp default period uses the latest 14 days", () => {
+  installRuntimeGlobals("?workflow=ssp&main_tab=ssp_media_demand");
+
+  const restored = runtime.restorePersistedState();
+  assert.equal(restored.period.preset, "last_14_days");
+  assert.equal(restored.period.weekStart, "2026-04-28");
+  assert.equal(restored.period.weekEnd, "2026-05-11");
+});
+
+test("ssp stale current_month session period is migrated to latest 14 days", () => {
+  installRuntimeGlobals("?workflow=ssp&main_tab=ssp_anomaly");
+  seedSessionState({
+    route: { workflow: "ssp", mainTab: "ssp_anomaly", subTab: "overview" },
+    period: { preset: "current_month", weekStart: "2026-05-01", weekEnd: "2026-05-11", label: "2026-05-01 ~ 2026-05-11" },
+  });
+
+  const restored = runtime.restorePersistedState();
+  assert.equal(restored.period.preset, "last_14_days");
+  assert.equal(restored.period.weekStart, "2026-04-28");
+  assert.equal(restored.period.weekEnd, "2026-05-11");
+});
+
 test("custom period keeps explicit query window", () => {
   installRuntimeGlobals(
     "?workflow=ssp&main_tab=ssp_anomaly&period_preset=custom&period_week_start=2026-05-03&period_week_end=2026-05-10",
@@ -354,14 +376,14 @@ test("legacy last_7_days preset action is coerced to last_14_days", () => {
   assert.equal(restored.weekEnd, "2026-05-11");
 });
 
-test("main tab period policy resets SSP anomaly to current month", () => {
+test("main tab period policy resets SSP anomaly to latest 14 days", () => {
   const restored = runtime.resolvePeriodForMainTab(
     "ssp_anomaly",
-    { preset: "last_14_days", weekStart: "2026-04-28", weekEnd: "2026-05-11", label: "2026-04-28 ~ 2026-05-11" },
+    { preset: "current_month", weekStart: "2026-05-01", weekEnd: "2026-05-11", label: "2026-05-01 ~ 2026-05-11" },
   );
 
-  assert.equal(restored.preset, "current_month");
-  assert.equal(restored.weekStart, "2026-05-01");
+  assert.equal(restored.preset, "last_14_days");
+  assert.equal(restored.weekStart, "2026-04-28");
   assert.equal(restored.weekEnd, "2026-05-11");
 });
 
