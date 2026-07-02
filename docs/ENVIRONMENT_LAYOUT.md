@@ -97,6 +97,32 @@ uv run python scripts/check_runtime_environment.py --profile cloud-prod
 - daily fetch service 設定 `MDREP_DAILY_FETCH_ENV=prod`
 - daily fetch service 設定 `MDREP_FRONTEND_SYNC_ENABLED=0`
 
+### 正式 service env
+
+repo 只提供不含 secret 的範本：`config/mdreport-platform.env.example`。
+
+真正的 SMTP 帳密與 auth secret 不進 git，應由 SRE 放進 `mdreport-platform.service` 的 systemd drop-in 或既有 secret 管理。外部 hub 登入審核至少需要：
+
+```bash
+MDREP_EXTERNAL_AUTH_ENABLED=1
+MDREP_EXTERNAL_AUTH_ALLOWED_DOMAINS=clickforce.com.tw
+MDREP_EXTERNAL_AUTH_SECRET=<long-random-secret>
+MDREP_EXTERNAL_AUTH_SMTP_HOST=<smtp-host>
+MDREP_EXTERNAL_AUTH_SMTP_PORT=587
+MDREP_EXTERNAL_AUTH_SMTP_USER=<smtp-user>
+MDREP_EXTERNAL_AUTH_SMTP_PASSWORD=<smtp-password>
+MDREP_EXTERNAL_AUTH_FROM=<sender@clickforce.com.tw>
+MDREP_EXTERNAL_AUTH_SMTP_TLS=1
+```
+
+更新 service env 後需重啟：
+
+```bash
+sudo systemctl daemon-reload
+sudo systemctl restart mdreport-platform.service
+systemctl status mdreport-platform.service --no-pager -l
+```
+
 ## 推進流程
 
 1. 本機開發 commit 到公司 repo branch。
