@@ -150,6 +150,48 @@ function copyHtmlSelectionFallback(html: string): boolean {
   return ok;
 }
 
+async function blobToDataUrl(blob: Blob): Promise<string> {
+  return await new Promise<string>((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(String(reader.result || ""));
+    reader.onerror = () => reject(new Error("copy image data url failed"));
+    reader.readAsDataURL(blob);
+  });
+}
+
+async function copyImageSelectionFallback(blob: Blob, altText: string): Promise<boolean> {
+  const dataUrl = await blobToDataUrl(blob);
+  if (!dataUrl) {
+    return false;
+  }
+  const container = document.createElement("div");
+  container.contentEditable = "true";
+  container.style.position = "fixed";
+  container.style.left = "-10000px";
+  container.style.top = "0";
+  container.style.background = "#fff";
+  const image = document.createElement("img");
+  image.src = dataUrl;
+  image.alt = altText || "monthly chart material";
+  image.style.maxWidth = "100%";
+  container.appendChild(image);
+  document.body.appendChild(container);
+  const range = document.createRange();
+  range.selectNode(image);
+  const selection = window.getSelection();
+  selection?.removeAllRanges();
+  selection?.addRange(range);
+  let ok = false;
+  try {
+    ok = document.execCommand("copy");
+  } catch {
+    ok = false;
+  }
+  selection?.removeAllRanges();
+  container.remove();
+  return ok;
+}
+
 async function copyHtmlOrTextFallback(html: string, text: string): Promise<boolean> {
   if (copyHtmlSelectionFallback(html)) {
     return true;
@@ -1206,6 +1248,18 @@ export function MonthlyChartsWorkspace({ snapshot, busy }: Props) {
       setCopyNotice("");
       clearCopyFeedbackLater(assetId);
     } catch {
+      try {
+        const png = await renderElementToPngBlob(el);
+        const copiedImage = await copyImageSelectionFallback(png, text);
+        if (copiedImage) {
+          setCopiedAssetId(assetId);
+          setCopyNotice("");
+          clearCopyFeedbackLater(assetId);
+          return;
+        }
+      } catch {
+        // 圖片選取複製失敗時，下面仍保留文字/HTML 備援。
+      }
       const copied = await copyHtmlOrTextFallback(html, text);
       if (!copied) {
         setCopiedAssetId("");
