@@ -535,11 +535,13 @@ export function restorePersistedState(): PersistedState {
     || defaultRouteState.subTab;
   const subTab = normalizeSubTabByMainTab(mainTab, restoredSubTab);
   const queryPeriodPreset = parsePeriodPreset(params.get(QUERY_KEYS.periodPreset));
-  const sessionPeriodPreset = parsePeriodPreset(sessionParsed.period?.preset || null);
+  const sessionPeriodPreset = workflow === "ssp" && !queryPeriodPreset
+    ? null
+    : parsePeriodPreset(sessionParsed.period?.preset || null);
   const periodPreset = normalizePeriodPresetByWorkflow(
     workflow,
     queryPeriodPreset
-      || (workflow === "ssp" && sessionPeriodPreset === "current_month" ? null : sessionPeriodPreset),
+      || sessionPeriodPreset,
     workflowFallbackPeriod.preset,
   );
 

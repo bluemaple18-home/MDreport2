@@ -343,6 +343,19 @@ test("ssp stale current_month session period is migrated to latest 14 days", () 
   assert.equal(restored.period.weekEnd, "2026-05-11");
 });
 
+test("ssp stale custom session period is ignored when query has no period preset", () => {
+  installRuntimeGlobals("?workflow=ssp&main_tab=ssp_anomaly");
+  seedSessionState({
+    route: { workflow: "ssp", mainTab: "ssp_anomaly", subTab: "overview" },
+    period: { preset: "custom", weekStart: "2026-04-01", weekEnd: "2026-04-07", label: "2026-04-01 ~ 2026-04-07" },
+  });
+
+  const restored = runtime.restorePersistedState();
+  assert.equal(restored.period.preset, "last_14_days");
+  assert.equal(restored.period.weekStart, "2026-04-28");
+  assert.equal(restored.period.weekEnd, "2026-05-11");
+});
+
 test("custom period keeps explicit query window", () => {
   installRuntimeGlobals(
     "?workflow=ssp&main_tab=ssp_anomaly&period_preset=custom&period_week_start=2026-05-03&period_week_end=2026-05-10",
