@@ -126,6 +126,58 @@ function collectDocumentCss(): string {
     .join("\n");
 }
 
+function copyHtmlSelectionFallback(html: string): boolean {
+  const container = document.createElement("div");
+  container.style.position = "fixed";
+  container.style.left = "-10000px";
+  container.style.top = "0";
+  container.style.width = "960px";
+  container.innerHTML = html;
+  document.body.appendChild(container);
+  const range = document.createRange();
+  range.selectNodeContents(container);
+  const selection = window.getSelection();
+  selection?.removeAllRanges();
+  selection?.addRange(range);
+  let ok = false;
+  try {
+    ok = document.execCommand("copy");
+  } catch {
+    ok = false;
+  }
+  selection?.removeAllRanges();
+  container.remove();
+  return ok;
+}
+
+async function copyHtmlOrTextFallback(html: string, text: string): Promise<boolean> {
+  if (copyHtmlSelectionFallback(html)) {
+    return true;
+  }
+  try {
+    if ("ClipboardItem" in window && navigator.clipboard?.write) {
+      await navigator.clipboard.write([
+        new ClipboardItem({
+          "text/html": new Blob([html], { type: "text/html" }),
+          "text/plain": new Blob([text], { type: "text/plain" }),
+        }),
+      ]);
+      return true;
+    }
+  } catch {
+    // 瀏覽器可能只擋富文字，下面再退成純文字。
+  }
+  try {
+    if (navigator.clipboard?.writeText) {
+      await navigator.clipboard.writeText(text);
+      return true;
+    }
+  } catch {
+    return false;
+  }
+  return false;
+}
+
 async function imageFromSvg(svg: string): Promise<HTMLImageElement> {
   const blob = new Blob([svg], { type: "image/svg+xml;charset=utf-8" });
   const url = URL.createObjectURL(blob);
@@ -1141,6 +1193,7 @@ export function MonthlyChartsWorkspace({ snapshot, busy }: Props) {
     if (!el) return;
     const html = `<style>${COPY_STYLE}</style><div class="monthly-copy-payload">${el.innerHTML}</div>`;
     const text = el.innerText || "";
+    const fallbackCopied = copyHtmlSelectionFallback(html);
     try {
       const png = await renderElementToPngBlob(el);
       if (!("ClipboardItem" in window) || !navigator.clipboard?.write) {
@@ -1155,19 +1208,14 @@ export function MonthlyChartsWorkspace({ snapshot, busy }: Props) {
       setCopyNotice("");
       clearCopyFeedbackLater(assetId);
     } catch {
-      try {
-        if ("ClipboardItem" in window && navigator.clipboard.write) {
-          await navigator.clipboard.write([
-            new ClipboardItem({
-              "text/html": new Blob([html], { type: "text/html" }),
-              "text/plain": new Blob([text], { type: "text/plain" }),
-            }),
-          ]);
-        } else {
-          await navigator.clipboard.writeText(text);
+      if (!fallbackCopied) {
+        const copied = await copyHtmlOrTextFallback(html, text);
+        if (!copied) {
+          setCopiedAssetId("");
+          setCopyNotice("複製失敗，請改用瀏覽器手動選取素材。");
+          clearCopyFeedbackLater(assetId);
+          return;
         }
-      } catch {
-        await navigator.clipboard.writeText(text);
       }
       setCopiedAssetId("");
       setCopyNotice("圖片複製失敗，已改複製文字/HTML。");

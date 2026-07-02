@@ -4732,6 +4732,13 @@ class UiShellTests(unittest.TestCase):
                           configurable: true,
                           value: function ClipboardItem(items) { this.items = items; },
                         });
+                        document.execCommand = (command) => {
+                          if (command === 'copy') {
+                            window.__monthlyExecCopy = true;
+                            return true;
+                          }
+                          return false;
+                        };
                         """
                     )
                     try:
@@ -4740,7 +4747,7 @@ class UiShellTests(unittest.TestCase):
                         page.locator(".monthly-copy-button").first.click()
                         page.get_by_text("圖片複製失敗，已改複製文字/HTML。").wait_for(state="visible")
                         self.assertEqual(page.get_by_text("已複製圖片").count(), 0)
-                        self.assertTrue(page.evaluate("() => Boolean(window.__monthlyClipboardWrite || window.__monthlyClipboardText)"))
+                        self.assertTrue(page.evaluate("() => Boolean(window.__monthlyClipboardWrite || window.__monthlyClipboardText || window.__monthlyExecCopy)"))
                     finally:
                         context.close()
                         browser.close()
