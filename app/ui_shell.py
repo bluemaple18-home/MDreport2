@@ -1330,6 +1330,23 @@ def _resolve_frontend_asset(path: str) -> Path | None:
     return candidate
 
 
+def _resolve_root_ad_format_hub_alias(path: str) -> Path | None:
+    if path not in {"/external.html", "/internal.html"}:
+        return None
+    hub_index = (FRONTEND_DIST_DIR.resolve() / "ad-format-performance-hub" / "index.html").resolve()
+    if hub_index.exists() and hub_index.is_file():
+        return hub_index
+    return None
+
+
+def _html_with_hub_base(path: Path) -> str:
+    html = path.read_text(encoding="utf-8")
+    base_tag = '<base href="/ad-format-performance-hub/" />'
+    if "<base " in html:
+        return html
+    return html.replace("<head>", f"<head>\n    {base_tag}", 1)
+
+
 def _external_auth_enabled() -> bool:
     return str(os.getenv(EXTERNAL_AUTH_ENABLED_ENV, "1")).strip().lower() not in {"0", "false", "no", "off"}
 
@@ -1460,7 +1477,7 @@ def _external_auth_cookie_header(token: str, handler: BaseHTTPRequestHandler) ->
     secure = str(handler.headers.get("X-Forwarded-Proto") or "").lower() == "https"
     parts = [
         f"{EXTERNAL_AUTH_COOKIE}={token}",
-        "Path=/ad-format-performance-hub/",
+        "Path=/",
         "HttpOnly",
         "SameSite=Lax",
         f"Max-Age={EXTERNAL_AUTH_SESSION_TTL_SECONDS}",
@@ -1488,7 +1505,7 @@ def _external_auth_session_email(handler: BaseHTTPRequestHandler) -> str:
 
 
 def _is_ad_format_performance_hub_path(path: str) -> bool:
-    return path.startswith("/ad-format-performance-hub/")
+    return path.startswith("/ad-format-performance-hub/") or path in {"/external.html", "/internal.html"}
 
 
 def _external_auth_login_page() -> str:
@@ -1843,6 +1860,11 @@ class UiRequestHandler(BaseHTTPRequestHandler):
                     headers={"Cache-Control": "no-store"},
                 )
                 return
+
+        alias_asset = _resolve_root_ad_format_hub_alias(path)
+        if alias_asset is not None:
+            self._html_response(_html_with_hub_base(alias_asset), headers={"Cache-Control": "no-store"})
+            return
 
         asset = _resolve_frontend_asset(path)
         if asset is not None:

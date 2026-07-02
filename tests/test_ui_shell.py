@@ -3354,13 +3354,14 @@ class UiShellTests(unittest.TestCase):
                 (hub_dir / "external.html").write_text("<!doctype html><title>External Hub</title>", encoding="utf-8")
                 with patch.object(ui_shell_module, "FRONTEND_DIST_DIR", Path(frontend_dist)):
                     host, port = server.server_address
-                    req = Request(f"http://{host}:{port}/ad-format-performance-hub/external.html")
-                    with self.assertRaises(HTTPError) as exc_ctx:
-                        urlopen(req)
-                    body = exc_ctx.exception.read().decode("utf-8")
-                    self.assertEqual(exc_ctx.exception.code, 401)
-                    self.assertIn("MDreport 登入審核", body)
-                    self.assertNotIn("External Hub", body)
+                    for path in ("/ad-format-performance-hub/external.html", "/external.html"):
+                        req = Request(f"http://{host}:{port}{path}")
+                        with self.assertRaises(HTTPError) as exc_ctx:
+                            urlopen(req)
+                        body = exc_ctx.exception.read().decode("utf-8")
+                        self.assertEqual(exc_ctx.exception.code, 401)
+                        self.assertIn("MDreport 登入審核", body)
+                        self.assertNotIn("External Hub", body)
         finally:
             server.shutdown()
             server.server_close()
@@ -3379,6 +3380,7 @@ class UiShellTests(unittest.TestCase):
                 hub_dir = Path(frontend_dist) / "ad-format-performance-hub"
                 hub_dir.mkdir(parents=True)
                 (hub_dir / "external.html").write_text("<!doctype html><title>External Hub</title>", encoding="utf-8")
+                (hub_dir / "index.html").write_text("<!doctype html><head></head><title>Hub App</title>", encoding="utf-8")
                 host, port = server.server_address
                 base_url = f"http://{host}:{port}"
 
@@ -3410,6 +3412,7 @@ class UiShellTests(unittest.TestCase):
                         self.assertEqual(resp.status, 200)
                         cookie = resp.headers.get("Set-Cookie", "")
                     self.assertIn(ui_shell_module.EXTERNAL_AUTH_COOKIE, cookie)
+                    self.assertIn("Path=/", cookie)
 
                     page_req = Request(
                         f"{base_url}/ad-format-performance-hub/external.html",
@@ -3418,7 +3421,17 @@ class UiShellTests(unittest.TestCase):
                     with urlopen(page_req) as resp:
                         body = resp.read().decode("utf-8")
                         self.assertEqual(resp.status, 200)
-                    self.assertIn("External Hub", body)
+                    self.assertIn("Hub App", body)
+
+                    root_alias_req = Request(
+                        f"{base_url}/external.html",
+                        headers={"Cookie": cookie.split(";", 1)[0]},
+                    )
+                    with urlopen(root_alias_req) as resp:
+                        body = resp.read().decode("utf-8")
+                        self.assertEqual(resp.status, 200)
+                    self.assertIn('<base href="/ad-format-performance-hub/" />', body)
+                    self.assertIn("Hub App", body)
         finally:
             server.shutdown()
             server.server_close()
@@ -3442,9 +3455,13 @@ class UiShellTests(unittest.TestCase):
             with patch.object(ui_shell_module, "FRONTEND_DIST_DIR", Path(frontend_dist)):
                 external_resolved = ui_shell_module._resolve_frontend_asset("/ad-format-performance-hub/external.html")
                 internal_resolved = ui_shell_module._resolve_frontend_asset("/ad-format-performance-hub/internal.html")
+                root_external_resolved = ui_shell_module._resolve_root_ad_format_hub_alias("/external.html")
+                root_internal_resolved = ui_shell_module._resolve_root_ad_format_hub_alias("/internal.html")
 
             self.assertEqual(external_resolved, index_path.resolve())
             self.assertEqual(internal_resolved, index_path.resolve())
+            self.assertEqual(root_external_resolved, index_path.resolve())
+            self.assertEqual(root_internal_resolved, index_path.resolve())
 
     def test_ui_shell_root_serves_frontend_entry_when_dist_exists(self) -> None:
         frontend_index = ui_shell_module.FRONTEND_DIST_DIR / "index.html"
