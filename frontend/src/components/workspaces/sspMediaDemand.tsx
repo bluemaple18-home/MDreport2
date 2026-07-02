@@ -5,6 +5,7 @@ import { ActionButton, DataStateBlock, Field, Panel } from "../ui";
 import { formatAmount, formatNumber, formatPercent } from "../../utils/format";
 import {
   DEMAND_METRIC_MODES,
+  buildSspMediaDemandNotices,
   buildDemandScopeGroups,
   showDemandComplianceColumn,
   type DemandMetricKey,
@@ -206,8 +207,14 @@ export function SspMediaDemandWorkspace({
     const parsed = Number(raw || "100");
     return Number.isFinite(parsed) && parsed >= 0 ? parsed : 100;
   });
+  const [performanceThreshold, setPerformanceThreshold] = useState<number>(() => {
+    const raw = window.localStorage.getItem("mdrep:ssp-media-performance-threshold");
+    const parsed = Number(raw || "20");
+    return Number.isFinite(parsed) && parsed >= 0 ? parsed : 20;
+  });
   const [editorOpen, setEditorOpen] = useState<boolean>(false);
   const [summaryOpen, setSummaryOpen] = useState<boolean>(false);
+  const [noticeOpen, setNoticeOpen] = useState<boolean>(true);
   const [saving, setSaving] = useState<boolean>(false);
   const [saveMessage, setSaveMessage] = useState<string>("");
   const [viewLoading, setViewLoading] = useState<boolean>(false);
@@ -240,6 +247,10 @@ export function SspMediaDemandWorkspace({
   useEffect(() => {
     window.localStorage.setItem("mdrep:ssp-media-threshold", String(threshold));
   }, [threshold]);
+
+  useEffect(() => {
+    window.localStorage.setItem("mdrep:ssp-media-performance-threshold", String(performanceThreshold));
+  }, [performanceThreshold]);
 
   useEffect(() => {
     if (typeof window === "undefined") {
@@ -436,6 +447,17 @@ export function SspMediaDemandWorkspace({
     }
     return { mediaTargetTotal, totalsByDate, rowCount: rowsForTotal.length };
   }, [viewData?.date_keys, viewData?.rows]);
+  const riskNotifications = useMemo(
+    () => buildSspMediaDemandNotices({
+      rows: viewData?.rows || [],
+      dateKeys: viewData?.date_keys || [],
+      scope: activeDemandScope.scope,
+      performanceThresholdPercent: performanceThreshold,
+      limit: 8,
+    }),
+    [activeDemandScope.scope, performanceThreshold, viewData?.date_keys, viewData?.rows],
+  );
+  const latestNoticeDate = riskNotifications[0]?.latestDate || viewData?.latest_date || "";
 
   const updateSlot = (draftKey: string, patch: Partial<LocalSlot>) => {
     setDraftSlots((current) => current.map((slot) => (slot.draftKey === draftKey ? { ...slot, ...patch } : slot)));
@@ -559,7 +581,7 @@ export function SspMediaDemandWorkspace({
                   ))}
                 </div>
               </Field>
-              <Field label="合格率閥值(%)">
+              <Field label="流量合格率閥值(%)">
                 <input
                   data-testid="ssp-media-threshold"
                   type="number"
@@ -567,6 +589,16 @@ export function SspMediaDemandWorkspace({
                   step="5"
                   value={String(threshold)}
                   onChange={(event) => setThreshold(safeNumber(event.target.value))}
+                />
+              </Field>
+              <Field label="成效異常閥值(%)">
+                <input
+                  data-testid="ssp-media-performance-threshold"
+                  type="number"
+                  min="0"
+                  step="5"
+                  value={String(performanceThreshold)}
+                  onChange={(event) => setPerformanceThreshold(safeNumber(event.target.value))}
                 />
               </Field>
               <label className="ssp-media-toggle" data-testid="ssp-media-show-target-toggle">
@@ -684,6 +716,56 @@ export function SspMediaDemandWorkspace({
               </div>
             ) : null}
           </Panel>
+
+          <details
+            className="ssp-media-risk-notice"
+            open={noticeOpen}
+            data-testid="ssp-media-risk-notice"
+          >
+            <summary
+              onClick={(event) => {
+                event.preventDefault();
+                setNoticeOpen((current) => !current);
+              }}
+            >
+              <div className="ssp-media-risk-notice-title">
+                <strong>版位成效異常通知</strong>
+                <span>
+                  {latestNoticeDate ? `${latestNoticeDate}｜` : ""}
+                  {riskNotifications.length > 0
+                    ? `${formatNumber(riskNotifications.length)} 個版位需要檢查`
+                    : "目前沒有最新日異常"}
+                </span>
+              </div>
+              <span className="ssp-media-risk-notice-toggle">{noticeOpen ? "收合" : "展開"}</span>
+            </summary>
+            <div className="ssp-media-risk-notice-body">
+              {riskNotifications.length > 0 ? (
+                <div className="ssp-media-risk-list" data-testid="ssp-media-risk-list">
+                  <div className="ssp-media-risk-head">
+                    <span>版位</span>
+                    <span>版位名稱</span>
+                    <span>偵測原因</span>
+                  </div>
+                  {riskNotifications.map((notice) => (
+                    <div className="ssp-media-risk-row" key={`${notice.placementId}:${notice.latestDate}`}>
+                      <span>{notice.placementId || "-"}</span>
+                      <span>{notice.placementName || "-"}</span>
+                      <span className="ssp-media-risk-reasons">
+                        {notice.reasons.map((reason) => (
+                          <span key={`${notice.placementId}:${reason.key}`} className={`ssp-anomaly-reason-chip ssp-anomaly-reason-${reason.tone}`}>
+                            {reason.label}
+                          </span>
+                        ))}
+                      </span>
+                    </div>
+                  ))}
+                </div>
+              ) : (
+                <p className="ssp-media-risk-empty">最新日 CPC / CPM / CTR 沒有觸發通知條件。</p>
+              )}
+            </div>
+          </details>
 
           <Panel title="每日寬表" subtitle="最新日期在左；低於閥值且大於 0 的合格率會標紅。">
             <div className="table-wrap ssp-media-demand-table-wrap" data-testid="ssp-media-demand-table" data-scroll-handoff="vertical">
