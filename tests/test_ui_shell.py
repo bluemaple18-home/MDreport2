@@ -4137,7 +4137,7 @@ class UiShellTests(unittest.TestCase):
                             "rawdata_saved",
                         )
 
-                        # SSP parity：成效救火與媒體要量都必須可切換且可見。
+                        # SSP parity：全媒體監測與知名媒體監測都必須可切換且可見。
                         page.get_by_role("button", name="Use SSP").click()
                         main_ssp_anomaly = page.locator("[data-testid='main-tab-ssp-anomaly']")
                         main_ssp_media_demand = page.locator("[data-testid='main-tab-ssp-media-demand']")
@@ -4182,7 +4182,7 @@ class UiShellTests(unittest.TestCase):
                         main_ssp_media_demand.click()
                         self.assertEqual(main_ssp_media_demand.get_attribute("aria-selected"), "true")
                         self.assertEqual(page.locator("[data-testid='sub-tabs']").count(), 0)
-                        ssp_media_workspace = page.locator("section.panel", has_text="SSP 媒體要量 Workspace").first
+                        ssp_media_workspace = page.locator("section.panel", has_text="SSP 知名媒體監測 Workspace").first
                         self.assertTrue(ssp_media_workspace.is_visible())
                         self.assertTrue(page.locator("[data-testid='ssp-media-workbench']").is_visible())
                         page.locator("[data-testid='ssp-media-toggle-summary']").click()

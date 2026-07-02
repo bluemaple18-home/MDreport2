@@ -316,7 +316,7 @@ export function SspMediaDemandWorkspace({
       }
       if (result.status !== "ok" || !result.result) {
         setViewData(null);
-        setViewError(result.message || "載入媒體要量失敗");
+        setViewError(result.message || "載入知名媒體監測失敗");
       } else {
         setViewConfig(result.result.config);
         setViewData(result.result.view);
@@ -516,7 +516,7 @@ export function SspMediaDemandWorkspace({
   };
 
   return (
-    <Panel title={`${workflow.toUpperCase()} 媒體要量 Workspace`} subtitle="固定版位槽位走 DB，日表直接由 ssp_raw 聚合計算。" full>
+    <Panel title={`${workflow.toUpperCase()} 知名媒體監測 Workspace`} subtitle="固定版位槽位走 DB，日表直接由 ssp_raw 聚合計算。" full>
       <DataStateBlock
         loading={viewLoading}
         error={viewError}
@@ -524,7 +524,7 @@ export function SspMediaDemandWorkspace({
       />
 
       <div className="ssp-media-demand" data-testid="ssp-media-workbench">
-          <Panel title="控制列" subtitle="與成效救火同層切換，媒體要量內再分五個子頁籤。">
+          <Panel title="控制列" subtitle="與全媒體監測同層切換，知名媒體監測內再分五個子頁籤。">
             <div className="tab-row" data-testid="ssp-media-category-tabs">
               {categories.map((category) => (
                 <ActionButton

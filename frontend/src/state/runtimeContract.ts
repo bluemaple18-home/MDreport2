@@ -435,9 +435,9 @@ export function getMainTabOptions(workflow: Workflow): Array<{ value: MainTab; l
   }
   if (workflow === "ssp") {
     return [
-      { value: "ssp_anomaly", label: "成效救火" },
-      { value: "ssp_media_demand", label: "媒體要量" },
-      { value: "ssp_ad_group", label: "廣告群組成效" },
+      { value: "ssp_anomaly", label: "全媒體監測" },
+      { value: "ssp_media_demand", label: "知名媒體監測" },
+      { value: "ssp_ad_group", label: "廣告形式成效" },
     ];
   }
   return [

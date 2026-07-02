@@ -450,7 +450,7 @@ export function SspAdGroupMonitorWorkspace({ snapshot, busy, periodWeekStart, pe
   return (
     <div className="ssp-ad-group-workspace">
       <Panel
-        title="廣告群組成效"
+        title="廣告形式成效"
         subtitle={`${periodWeekStart} ~ ${periodWeekEnd}，預設看 CPC，可多選指標交叉檢查`}
         full
       >

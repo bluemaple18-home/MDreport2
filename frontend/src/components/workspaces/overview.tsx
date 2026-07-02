@@ -30,7 +30,7 @@ export function OverviewWorkspace({
   const summaryRows = filterSummaryRows(rows);
   const flowCaption = workflow === "dsp"
     ? "DSP：Tab3/Tab4 的資料編修、樞紐核對與輸出節奏。"
-    : "SSP：成效救火/媒體要量的對稱工作台流程。";
+    : "SSP：全媒體監測/知名媒體監測的對稱工作台流程。";
 
   const dirtyPercent = rowCount > 0 ? Math.round((dirtyState.rowCount / rowCount) * 100) : 0;
   const rowsReady = rowCount > 0;
@@ -42,8 +42,8 @@ export function OverviewWorkspace({
         { lane: "Tab4 產出", cue: reviewReady ? "可進入定稿輸出" : "先完成資料整理", state: reviewReady ? "ready" : "waiting" },
       ]
     : [
-        { lane: "成效救火", cue: rowsReady ? "可檢查異常候選" : "等待資料", state: rowsReady ? "ready" : "waiting" },
-        { lane: "媒體要量", cue: dirtyState.hasDirty ? "有調整待確認" : "量體可盤點", state: dirtyState.hasDirty ? "active" : "ready" },
+        { lane: "全媒體監測", cue: rowsReady ? "可檢查異常候選" : "等待資料", state: rowsReady ? "ready" : "waiting" },
+        { lane: "知名媒體監測", cue: dirtyState.hasDirty ? "有調整待確認" : "量體可盤點", state: dirtyState.hasDirty ? "active" : "ready" },
         { lane: "Result 回放", cue: reviewReady ? "可確認輸出狀態" : "建議先收斂修改", state: reviewReady ? "ready" : "waiting" },
       ];
 
