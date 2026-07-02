@@ -1,20 +1,27 @@
 from __future__ import annotations
 
 import argparse
+import hashlib
+import hmac
 import json
 import mimetypes
 import os
 import re
+import secrets
 import shutil
 import sqlite3
 import sys
 import threading
+import time
 from contextlib import contextmanager
 from dataclasses import dataclass
 from datetime import date
+from email.message import EmailMessage
+from http.cookies import SimpleCookie
 from http import HTTPStatus
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
+import smtplib
 from typing import Any
 from urllib.parse import parse_qs, quote, urlparse
 
@@ -70,8 +77,19 @@ EXTERNAL_FETCH_ACTIONS = {
     "fetch_dsp_api",
 }
 LEGACY_GET_READS_ENV = "MDREP_UI_ALLOW_LEGACY_GET_READS"
+EXTERNAL_AUTH_ENABLED_ENV = "MDREP_EXTERNAL_AUTH_ENABLED"
+EXTERNAL_AUTH_ALLOWED_DOMAINS_ENV = "MDREP_EXTERNAL_AUTH_ALLOWED_DOMAINS"
+EXTERNAL_AUTH_SECRET_ENV = "MDREP_EXTERNAL_AUTH_SECRET"
+EXTERNAL_AUTH_COOKIE = "mdrep_external_auth"
+EXTERNAL_AUTH_DEFAULT_DOMAIN = "clickforce.com.tw"
+EXTERNAL_AUTH_CODE_TTL_SECONDS = 600
+EXTERNAL_AUTH_SESSION_TTL_SECONDS = 8 * 60 * 60
+EXTERNAL_AUTH_MAX_ATTEMPTS = 5
 _SANDBOX_LOCKS: dict[str, threading.Lock] = {}
 _SANDBOX_LOCKS_GUARD = threading.Lock()
+_EXTERNAL_AUTH_LOCK = threading.Lock()
+_EXTERNAL_AUTH_CODES: dict[str, dict[str, Any]] = {}
+_EXTERNAL_AUTH_SESSIONS: dict[str, dict[str, Any]] = {}
 
 
 class SandboxBusyError(RuntimeError):
@@ -1308,6 +1326,275 @@ def _resolve_frontend_asset(path: str) -> Path | None:
     return candidate
 
 
+def _external_auth_enabled() -> bool:
+    return str(os.getenv(EXTERNAL_AUTH_ENABLED_ENV, "1")).strip().lower() not in {"0", "false", "no", "off"}
+
+
+def _external_auth_secret() -> str:
+    configured = str(os.getenv(EXTERNAL_AUTH_SECRET_ENV) or "").strip()
+    if configured:
+        return configured
+    return f"{ROOT_DIR}:{os.getenv('USER', '')}:mdrep-external-auth"
+
+
+def _external_auth_allowed_domains() -> set[str]:
+    raw = str(os.getenv(EXTERNAL_AUTH_ALLOWED_DOMAINS_ENV) or EXTERNAL_AUTH_DEFAULT_DOMAIN)
+    return {part.strip().lower().lstrip("@") for part in raw.split(",") if part.strip()}
+
+
+def _external_auth_primary_domain() -> str:
+    allowed_domains = sorted(_external_auth_allowed_domains())
+    return allowed_domains[0] if allowed_domains else EXTERNAL_AUTH_DEFAULT_DOMAIN
+
+
+def _normalize_external_auth_email(account: object) -> str:
+    normalized = str(account or "").strip().lower()
+    if "@" in normalized:
+        raise ValueError(f"請只輸入 @{_external_auth_primary_domain()} 前面的帳號")
+    if not re.fullmatch(r"[a-z0-9._-]{1,64}", normalized):
+        raise ValueError("帳號只能包含英文字母、數字、點、底線或連字號")
+    return f"{normalized}@{_external_auth_primary_domain()}"
+
+
+def _external_auth_hash(value: str) -> str:
+    return hmac.new(_external_auth_secret().encode("utf-8"), value.encode("utf-8"), hashlib.sha256).hexdigest()
+
+
+def _generate_external_auth_code() -> str:
+    return f"{secrets.randbelow(1_000_000):06d}"
+
+
+def _cleanup_external_auth_state(now: float | None = None) -> None:
+    current = now or time.time()
+    for email, record in list(_EXTERNAL_AUTH_CODES.items()):
+        if float(record.get("expires_at") or 0) <= current:
+            _EXTERNAL_AUTH_CODES.pop(email, None)
+    for token, record in list(_EXTERNAL_AUTH_SESSIONS.items()):
+        if float(record.get("expires_at") or 0) <= current:
+            _EXTERNAL_AUTH_SESSIONS.pop(token, None)
+
+
+def _send_external_auth_code(email: str, code: str) -> None:
+    smtp_host = str(os.getenv("MDREP_EXTERNAL_AUTH_SMTP_HOST") or os.getenv("SMTP_HOST") or "").strip()
+    if not smtp_host:
+        raise RuntimeError("尚未設定 SMTP，請設定 MDREP_EXTERNAL_AUTH_SMTP_HOST")
+
+    smtp_port = int(str(os.getenv("MDREP_EXTERNAL_AUTH_SMTP_PORT") or os.getenv("SMTP_PORT") or "587"))
+    smtp_user = str(os.getenv("MDREP_EXTERNAL_AUTH_SMTP_USER") or os.getenv("SMTP_USER") or "").strip()
+    smtp_password = str(os.getenv("MDREP_EXTERNAL_AUTH_SMTP_PASSWORD") or os.getenv("SMTP_PASSWORD") or "")
+    sender = str(os.getenv("MDREP_EXTERNAL_AUTH_FROM") or smtp_user or "no-reply@holmesmind.com").strip()
+    use_tls = str(os.getenv("MDREP_EXTERNAL_AUTH_SMTP_TLS") or "1").strip().lower() not in {"0", "false", "no", "off"}
+
+    message = EmailMessage()
+    message["From"] = sender
+    message["To"] = email
+    message["Subject"] = "MDreport 登入驗證碼"
+    message.set_content(
+        "\n".join(
+            [
+                "你的 MDreport 登入驗證碼如下：",
+                "",
+                code,
+                "",
+                "此驗證碼 10 分鐘內有效。若不是你本人操作，請忽略此信。",
+            ]
+        )
+    )
+    with smtplib.SMTP(smtp_host, smtp_port, timeout=10) as smtp:
+        if use_tls:
+            smtp.starttls()
+        if smtp_user or smtp_password:
+            smtp.login(smtp_user, smtp_password)
+        smtp.send_message(message)
+
+
+def _request_external_auth_code(email_raw: object) -> dict[str, Any]:
+    email = _normalize_external_auth_email(email_raw)
+    code = _generate_external_auth_code()
+    now = time.time()
+    with _EXTERNAL_AUTH_LOCK:
+        _cleanup_external_auth_state(now)
+        _EXTERNAL_AUTH_CODES[email] = {
+            "code_hash": _external_auth_hash(f"{email}:{code}"),
+            "expires_at": now + EXTERNAL_AUTH_CODE_TTL_SECONDS,
+            "attempts": 0,
+        }
+    _send_external_auth_code(email, code)
+    return {"email": email, "expires_in": EXTERNAL_AUTH_CODE_TTL_SECONDS}
+
+
+def _verify_external_auth_code(email_raw: object, code_raw: object) -> str:
+    email = _normalize_external_auth_email(email_raw)
+    code = str(code_raw or "").strip()
+    if not re.fullmatch(r"\d{6}", code):
+        raise ValueError("請輸入 6 位數驗證碼")
+    now = time.time()
+    with _EXTERNAL_AUTH_LOCK:
+        _cleanup_external_auth_state(now)
+        record = _EXTERNAL_AUTH_CODES.get(email)
+        if not record:
+            raise PermissionError("驗證碼已失效，請重新索取")
+        attempts = int(record.get("attempts") or 0) + 1
+        record["attempts"] = attempts
+        if attempts > EXTERNAL_AUTH_MAX_ATTEMPTS:
+            _EXTERNAL_AUTH_CODES.pop(email, None)
+            raise PermissionError("驗證碼錯誤次數過多，請重新索取")
+        expected = str(record.get("code_hash") or "")
+        actual = _external_auth_hash(f"{email}:{code}")
+        if not hmac.compare_digest(expected, actual):
+            raise PermissionError("驗證碼錯誤")
+        _EXTERNAL_AUTH_CODES.pop(email, None)
+        token = secrets.token_urlsafe(32)
+        _EXTERNAL_AUTH_SESSIONS[token] = {
+            "email": email,
+            "expires_at": now + EXTERNAL_AUTH_SESSION_TTL_SECONDS,
+        }
+        return token
+
+
+def _external_auth_cookie_header(token: str, handler: BaseHTTPRequestHandler) -> str:
+    secure = str(handler.headers.get("X-Forwarded-Proto") or "").lower() == "https"
+    parts = [
+        f"{EXTERNAL_AUTH_COOKIE}={token}",
+        "Path=/ad-format-performance-hub/",
+        "HttpOnly",
+        "SameSite=Lax",
+        f"Max-Age={EXTERNAL_AUTH_SESSION_TTL_SECONDS}",
+    ]
+    if secure:
+        parts.append("Secure")
+    return "; ".join(parts)
+
+
+def _external_auth_session_email(handler: BaseHTTPRequestHandler) -> str:
+    raw_cookie = handler.headers.get("Cookie", "")
+    cookie = SimpleCookie()
+    cookie.load(raw_cookie)
+    morsel = cookie.get(EXTERNAL_AUTH_COOKIE)
+    if morsel is None:
+        return ""
+    token = str(morsel.value or "")
+    now = time.time()
+    with _EXTERNAL_AUTH_LOCK:
+        _cleanup_external_auth_state(now)
+        record = _EXTERNAL_AUTH_SESSIONS.get(token)
+        if not record:
+            return ""
+        return str(record.get("email") or "")
+
+
+def _is_ad_format_performance_hub_path(path: str) -> bool:
+    return path.startswith("/ad-format-performance-hub/")
+
+
+def _external_auth_login_page() -> str:
+    domain = _external_auth_primary_domain()
+    return f"""<!doctype html>
+<html lang="zh-Hant">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>MDreport 登入審核</title>
+    <style>
+      :root {{ color-scheme: light; font-family: "Avenir Next", "Segoe UI", sans-serif; --ink: #0d0d0d; --muted: #666f76; --line: #d9e1e7; --surface: #f5f7f8; --accent: #ff7a1a; --accent-dark: #df5d00; --accent-soft: #fff0e5; }}
+      body {{ margin: 0; min-height: 100vh; display: grid; place-items: center; background: linear-gradient(180deg, #ffffff 0%, #f7f8f9 46%, #eef3f5 100%); color: var(--ink); }}
+      body::before {{ content: ""; position: fixed; inset: 0; background: radial-gradient(720px 420px at 92% -8%, #ff7a1a2c 0%, transparent 62%), radial-gradient(760px 480px at 82% 34%, #ff7a1a16 0%, transparent 68%), linear-gradient(90deg, transparent 0%, #ff7a1a08 76%, #ff7a1a10 100%); pointer-events: none; }}
+      main {{ position: relative; width: min(430px, calc(100vw - 32px)); background: #fff; border: 1px solid var(--line); border-radius: 8px; padding: 30px; box-shadow: 0 18px 52px #0d0d0d18; }}
+      .brand {{ display: inline-flex; align-items: center; gap: 8px; margin-bottom: 18px; padding: 7px 12px; border-radius: 999px; background: var(--accent-soft); color: var(--accent-dark); font-size: 13px; font-weight: 800; }}
+      .brand-dot {{ width: 8px; height: 8px; border-radius: 50%; background: var(--accent); box-shadow: 0 0 0 4px #ff7a1a22; }}
+      h1 {{ margin: 0 0 8px; font-size: 25px; line-height: 1.25; letter-spacing: 0; }}
+      p {{ margin: 0 0 22px; color: var(--muted); line-height: 1.65; }}
+      label {{ display: block; margin: 14px 0 6px; font-weight: 800; font-size: 14px; color: #2b3338; }}
+      .email-row {{ display: flex; align-items: stretch; width: 100%; border: 1px solid #c9d3da; border-radius: 8px; background: #fff; overflow: hidden; box-sizing: border-box; }}
+      .email-row:focus-within {{ border-color: var(--accent); box-shadow: 0 0 0 3px #ff7a1a24; }}
+      input {{ width: 100%; min-width: 0; box-sizing: border-box; border: 1px solid #c9d3da; border-radius: 8px; padding: 12px 13px; font: inherit; color: var(--ink); }}
+      .email-row input {{ border: 0; border-radius: 0; }}
+      .suffix {{ display: grid; place-items: center; padding: 0 12px; border-left: 1px solid #e3e9ee; background: var(--surface); color: #4d4d4d; font-size: 14px; white-space: nowrap; }}
+      button {{ width: 100%; margin-top: 16px; border: 0; border-radius: 999px; padding: 12px 14px; font: inherit; font-weight: 800; color: #fff; background: var(--accent); cursor: pointer; box-shadow: 0 6px 14px #ff7a1a28; }}
+      button:disabled {{ opacity: .62; cursor: wait; }}
+      .muted {{ margin-top: 14px; font-size: 13px; color: #72858e; }}
+      .status {{ min-height: 22px; margin-top: 14px; font-size: 14px; color: var(--accent-dark); }}
+      .error {{ color: #b42318; }}
+      [hidden] {{ display: none; }}
+    </style>
+  </head>
+  <body>
+    <main>
+      <div class="brand"><span class="brand-dot"></span>DSP Performance Hub</div>
+      <h1>MDreport 登入審核</h1>
+      <p>請輸入公司帳號，系統會寄送驗證碼到你的 Clickforce 信箱。</p>
+      <form id="emailForm">
+        <label for="account">Clickforce 帳號</label>
+        <div class="email-row">
+          <input id="account" name="account" type="text" inputmode="email" autocomplete="username" autocapitalize="none" spellcheck="false" pattern="[A-Za-z0-9._-]+" required />
+          <span class="suffix">@{domain}</span>
+        </div>
+        <button type="submit">寄送驗證碼</button>
+      </form>
+      <form id="codeForm" hidden>
+        <label for="code">驗證碼</label>
+        <input id="code" name="code" inputmode="numeric" pattern="[0-9]{{6}}" maxlength="6" autocomplete="one-time-code" required />
+        <button type="submit">驗證並進入</button>
+      </form>
+      <div id="status" class="status" role="status"></div>
+      <div class="muted">只需輸入 @ 前面的帳號，不要輸入完整 email。</div>
+    </main>
+    <script>
+      const emailForm = document.getElementById("emailForm");
+      const codeForm = document.getElementById("codeForm");
+      const statusEl = document.getElementById("status");
+      let pendingEmail = "";
+      async function postJson(url, payload) {{
+        const resp = await fetch(url, {{
+          method: "POST",
+          headers: {{ "Content-Type": "application/json" }},
+          body: JSON.stringify(payload),
+        }});
+        const data = await resp.json().catch(() => ({{}}));
+        if (!resp.ok) throw new Error(data.message || "操作失敗，請稍後再試");
+        return data;
+      }}
+      function setStatus(message, isError = false) {{
+        statusEl.textContent = message;
+        statusEl.className = isError ? "status error" : "status";
+      }}
+      emailForm.addEventListener("submit", async (event) => {{
+        event.preventDefault();
+        const button = emailForm.querySelector("button");
+        pendingEmail = emailForm.account.value.trim();
+        button.disabled = true;
+        setStatus("正在寄送驗證碼...");
+        try {{
+          await postJson("/api/external-auth/request-code", {{ account: pendingEmail }});
+          codeForm.hidden = false;
+          codeForm.code.focus();
+          setStatus("驗證碼已寄出，請查看信箱。");
+        }} catch (error) {{
+          setStatus(error.message, true);
+        }} finally {{
+          button.disabled = false;
+        }}
+      }});
+      codeForm.addEventListener("submit", async (event) => {{
+        event.preventDefault();
+        const button = codeForm.querySelector("button");
+        button.disabled = true;
+        setStatus("正在驗證...");
+        try {{
+          await postJson("/api/external-auth/verify", {{ account: pendingEmail, code: codeForm.code.value.trim() }});
+          window.location.reload();
+        }} catch (error) {{
+          setStatus(error.message, true);
+        }} finally {{
+          button.disabled = false;
+        }}
+      }});
+    </script>
+  </body>
+</html>
+"""
+
+
 def _frontend_unavailable_page() -> str:
     return """<!doctype html>
 <html lang="zh-Hant">
@@ -1342,9 +1629,11 @@ class UiRequestHandler(BaseHTTPRequestHandler):
         self.end_headers()
         self.wfile.write(body)
 
-    def _html_response(self, html: str, *, status: int = HTTPStatus.OK) -> None:
+    def _html_response(self, html: str, *, status: int = HTTPStatus.OK, headers: dict[str, str] | None = None) -> None:
         body = html.encode("utf-8")
         self.send_response(status)
+        for key, value in (headers or {}).items():
+            self.send_header(key, value)
         self.send_header("Content-Type", "text/html; charset=utf-8")
         self.send_header("Content-Length", str(len(body)))
         self.end_headers()
@@ -1542,6 +1831,15 @@ class UiRequestHandler(BaseHTTPRequestHandler):
             self._json(HTTPStatus.NOT_FOUND, {"status": "error", "error": "NOT_FOUND"})
             return
 
+        if _external_auth_enabled() and _is_ad_format_performance_hub_path(path):
+            if not _external_auth_session_email(self):
+                self._html_response(
+                    _external_auth_login_page(),
+                    status=HTTPStatus.UNAUTHORIZED,
+                    headers={"Cache-Control": "no-store"},
+                )
+                return
+
         asset = _resolve_frontend_asset(path)
         if asset is not None:
             self._file_response(asset)
@@ -1554,6 +1852,37 @@ class UiRequestHandler(BaseHTTPRequestHandler):
     def do_POST(self) -> None:  # noqa: N802
         parsed = urlparse(self.path)
         path = parsed.path
+        if path == "/api/external-auth/request-code":
+            try:
+                payload = self._read_json_payload()
+                result = _request_external_auth_code(payload.get("account"))
+                self._json(HTTPStatus.OK, {"status": "ok", "result": result})
+            except PermissionError as exc:
+                self._json(HTTPStatus.FORBIDDEN, {"status": "error", "error_code": "AUTH_EMAIL_FORBIDDEN", "message": str(exc)})
+            except ValueError as exc:
+                self._json(HTTPStatus.BAD_REQUEST, {"status": "error", "error_code": "AUTH_EMAIL_INVALID", "message": str(exc)})
+            except Exception as exc:
+                self._json(
+                    HTTPStatus.SERVICE_UNAVAILABLE,
+                    {"status": "error", "error_code": "AUTH_CODE_SEND_FAILED", "message": str(exc)},
+                )
+            return
+
+        if path == "/api/external-auth/verify":
+            try:
+                payload = self._read_json_payload()
+                token = _verify_external_auth_code(payload.get("account"), payload.get("code"))
+                self._json(
+                    HTTPStatus.OK,
+                    {"status": "ok", "result": {"expires_in": EXTERNAL_AUTH_SESSION_TTL_SECONDS}},
+                    headers={"Set-Cookie": _external_auth_cookie_header(token, self)},
+                )
+            except PermissionError as exc:
+                self._json(HTTPStatus.FORBIDDEN, {"status": "error", "error_code": "AUTH_CODE_FORBIDDEN", "message": str(exc)})
+            except ValueError as exc:
+                self._json(HTTPStatus.BAD_REQUEST, {"status": "error", "error_code": "AUTH_CODE_INVALID", "message": str(exc)})
+            return
+
         if path == "/api/status":
             try:
                 payload = self._status_result_from_payload(self._read_json_payload())

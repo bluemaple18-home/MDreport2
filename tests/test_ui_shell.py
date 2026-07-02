@@ -3339,6 +3339,95 @@ class UiShellTests(unittest.TestCase):
             server.server_close()
             thread.join(timeout=2.0)
 
+    def test_ad_format_hub_requires_email_auth_before_serving_external_page(self) -> None:
+        try:
+            server = ThreadingHTTPServer(("127.0.0.1", 0), UiRequestHandler)
+        except PermissionError:
+            self.skipTest("sandbox 禁止本地 socket bind，略過 ad format auth guard")
+
+        thread = threading.Thread(target=server.serve_forever, daemon=True)
+        thread.start()
+        try:
+            with tempfile.TemporaryDirectory() as frontend_dist:
+                hub_dir = Path(frontend_dist) / "ad-format-performance-hub"
+                hub_dir.mkdir(parents=True)
+                (hub_dir / "external.html").write_text("<!doctype html><title>External Hub</title>", encoding="utf-8")
+                with patch.object(ui_shell_module, "FRONTEND_DIST_DIR", Path(frontend_dist)):
+                    host, port = server.server_address
+                    req = Request(f"http://{host}:{port}/ad-format-performance-hub/external.html")
+                    with self.assertRaises(HTTPError) as exc_ctx:
+                        urlopen(req)
+                    body = exc_ctx.exception.read().decode("utf-8")
+                    self.assertEqual(exc_ctx.exception.code, 401)
+                    self.assertIn("MDreport 登入審核", body)
+                    self.assertNotIn("External Hub", body)
+        finally:
+            server.shutdown()
+            server.server_close()
+            thread.join(timeout=2.0)
+
+    def test_ad_format_hub_email_code_session_serves_external_page_after_verify(self) -> None:
+        try:
+            server = ThreadingHTTPServer(("127.0.0.1", 0), UiRequestHandler)
+        except PermissionError:
+            self.skipTest("sandbox 禁止本地 socket bind，略過 ad format auth flow")
+
+        thread = threading.Thread(target=server.serve_forever, daemon=True)
+        thread.start()
+        try:
+            with tempfile.TemporaryDirectory() as frontend_dist:
+                hub_dir = Path(frontend_dist) / "ad-format-performance-hub"
+                hub_dir.mkdir(parents=True)
+                (hub_dir / "external.html").write_text("<!doctype html><title>External Hub</title>", encoding="utf-8")
+                host, port = server.server_address
+                base_url = f"http://{host}:{port}"
+
+                with (
+                    patch.object(ui_shell_module, "FRONTEND_DIST_DIR", Path(frontend_dist)),
+                    patch.object(ui_shell_module, "_generate_external_auth_code", return_value="123456"),
+                    patch.object(ui_shell_module, "_send_external_auth_code", return_value=None) as send_mock,
+                ):
+                    ui_shell_module._EXTERNAL_AUTH_CODES.clear()
+                    ui_shell_module._EXTERNAL_AUTH_SESSIONS.clear()
+
+                    request_code = Request(
+                        f"{base_url}/api/external-auth/request-code",
+                        data=json.dumps({"account": "buyer"}).encode("utf-8"),
+                        headers={"Content-Type": "application/json"},
+                        method="POST",
+                    )
+                    with urlopen(request_code) as resp:
+                        self.assertEqual(resp.status, 200)
+                    send_mock.assert_called_once_with("buyer@clickforce.com.tw", "123456")
+
+                    verify_code = Request(
+                        f"{base_url}/api/external-auth/verify",
+                        data=json.dumps({"account": "buyer", "code": "123456"}).encode("utf-8"),
+                        headers={"Content-Type": "application/json"},
+                        method="POST",
+                    )
+                    with urlopen(verify_code) as resp:
+                        self.assertEqual(resp.status, 200)
+                        cookie = resp.headers.get("Set-Cookie", "")
+                    self.assertIn(ui_shell_module.EXTERNAL_AUTH_COOKIE, cookie)
+
+                    page_req = Request(
+                        f"{base_url}/ad-format-performance-hub/external.html",
+                        headers={"Cookie": cookie.split(";", 1)[0]},
+                    )
+                    with urlopen(page_req) as resp:
+                        body = resp.read().decode("utf-8")
+                        self.assertEqual(resp.status, 200)
+                    self.assertIn("External Hub", body)
+        finally:
+            server.shutdown()
+            server.server_close()
+            thread.join(timeout=2.0)
+
+    def test_ad_format_hub_email_auth_rejects_full_email_input(self) -> None:
+        with self.assertRaisesRegex(ValueError, "前面的帳號"):
+            ui_shell_module._normalize_external_auth_email("buyer@clickforce.com.tw")
+
     def test_ui_shell_root_serves_frontend_entry_when_dist_exists(self) -> None:
         frontend_index = ui_shell_module.FRONTEND_DIST_DIR / "index.html"
         if not frontend_index.exists():
