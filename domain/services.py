@@ -3141,28 +3141,35 @@ class CanonicalService:
                         row_value = padded_impress_value(row)
                     target[key] = float(target.get(key) or 0.0) + float(row_value or 0.0)
 
-            def media_quality_sum(*, source: str, field: str, media_quality: str, exclude_child_group: bool) -> float:
-                total = 0.0
-                for row in rows:
-                    if str(row.get("source") or "") != source:
-                        continue
-                    if str(row.get("media_quality") or "") != media_quality:
-                        continue
-                    if exclude_child_group and int(row.get("zone_id") or 0) in child_zone_ids:
-                        continue
-                    total += float(row.get(field) or 0.0)
-                return total
+            media_quality_acc = {
+                "request": {
+                    "metricLabel": "請求數",
+                    "source": "ssp3_api:pb0_request",
+                    "field": "request_including_padding",
+                    "generalRaw": 0.0,
+                    "general": 0.0,
+                    "known": 0.0,
+                },
+                "impression": {
+                    "metricLabel": "曝光數",
+                    "source": "ssp3_api",
+                    "field": "impress_excluding_padding",
+                    "generalRaw": 0.0,
+                    "general": 0.0,
+                    "known": 0.0,
+                },
+            }
 
-            def append_media_quality_mix(*, metric: str, metric_label: str, source: str, field: str) -> None:
-                general_raw = media_quality_sum(source=source, field=field, media_quality="一般媒體", exclude_child_group=False)
-                general = media_quality_sum(source=source, field=field, media_quality="一般媒體", exclude_child_group=True)
-                known = media_quality_sum(source=source, field=field, media_quality="知名媒體", exclude_child_group=False)
+            def append_media_quality_mix(*, metric: str, values: dict[str, object]) -> None:
+                general_raw = float(values.get("generalRaw") or 0.0)
+                general = float(values.get("general") or 0.0)
+                known = float(values.get("known") or 0.0)
                 denom = general + known
                 media_quality_mix_rows.append(
                     {
                         "month": month_text,
                         "metric": metric,
-                        "metricLabel": metric_label,
+                        "metricLabel": str(values.get("metricLabel") or ""),
                         "generalMedia": round(general),
                         "generalMediaRaw": round(general_raw),
                         "generalExcludedGroupId": int(child_group.get("group_id") or 117),
@@ -3172,29 +3179,28 @@ class CanonicalService:
                         "generalSharePct": round((general / denom * 100.0) if denom > 0 else 0.0),
                         "knownMedia": round(known),
                         "knownSharePct": round((known / denom * 100.0) if denom > 0 else 0.0),
-                        "source": source,
-                        "field": field,
+                        "source": str(values.get("source") or ""),
+                        "field": str(values.get("field") or ""),
                     }
                 )
 
-            append_media_quality_mix(
-                metric="request",
-                metric_label="請求數",
-                source="ssp3_api:pb0_request",
-                field="request_including_padding",
-            )
-            append_media_quality_mix(
-                metric="impression",
-                metric_label="曝光數",
-                source="ssp3_api",
-                field="impress_excluding_padding",
-            )
-
             for row in rows:
+                row_source = str(row.get("source") or "")
+                media_quality = str(row.get("media_quality") or "")
+                zone_id = int(row.get("zone_id") or 0)
+                for values in media_quality_acc.values():
+                    if row_source != str(values.get("source") or ""):
+                        continue
+                    if media_quality == "知名媒體":
+                        values["known"] = float(values.get("known") or 0.0) + float(row.get(str(values.get("field") or "")) or 0.0)
+                    elif media_quality == "一般媒體":
+                        value = float(row.get(str(values.get("field") or "")) or 0.0)
+                        values["generalRaw"] = float(values.get("generalRaw") or 0.0) + value
+                        if zone_id not in child_zone_ids:
+                            values["general"] = float(values.get("general") or 0.0) + value
                 if _is_monthly_creative_request_summary_row(row):
                     add_metric(creative_traffic, row, include_padding_impress=True)
                     continue
-                zone_id = int(row.get("zone_id") or 0)
                 add_metric(monthly, row, include_padding_impress=True)
                 if not _is_monthly_request_summary_row(row):
                     add_metric(monthly_performance, row)
@@ -3412,6 +3418,8 @@ class CanonicalService:
                 "performance": "delivery_pb1:創意廣告" if creative else "",
             }
             creative_traffic_rows.append(dict(creative_traffic))
+            for metric, values in media_quality_acc.items():
+                append_media_quality_mix(metric=metric, values=values)
 
         format_names = sorted({str(item.get("adFormat") or "") for rows in ad_formats_by_month.values() for item in rows})
         return {
