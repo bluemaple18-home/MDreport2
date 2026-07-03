@@ -19,6 +19,14 @@
         --teal-soft: #e8f5f2;
         --icon: #4d4d4d;
         --shadow: #0d0d0d12;
+        --holmes-primary: #4e61f6;
+        --holmes-primary-dark: #3745af;
+        --holmes-primary-light: #ebedff;
+        --holmes-primary-ring: #aeb6fb;
+        --holmes-ink: #131927;
+        --holmes-muted: #9ea2ae;
+        --holmes-line: #e7e7e7;
+        --holmes-surface: #f6f6f6;
       }
 
       * {
@@ -32,6 +40,10 @@
           var(--surface);
         color: var(--ink);
         font-family: "Noto Sans TC", "PingFang TC", "Microsoft JhengHei", Inter, "Segoe UI", sans-serif;
+      }
+
+      body.famous-sites-modal-open {
+        overflow: hidden;
       }
 
       body::before {
@@ -370,6 +382,7 @@
       }
 
       details.famous-sites {
+        position: relative;
         max-width: min(1120px, 100%);
       }
 
@@ -448,11 +461,118 @@
         transform: rotate(225deg) translateY(-1px);
       }
 
-      .famous-sites-full {
+      .famous-sites-backdrop {
+        position: fixed;
+        inset: 0;
+        z-index: 50;
+        display: none;
+        background: rgba(19, 25, 39, 0.72);
+        backdrop-filter: blur(2px);
+      }
+
+      .famous-sites-backdrop.is-active {
         display: block;
-        color: #425966;
+      }
+
+      .famous-sites-popover {
+        position: fixed;
+        z-index: 100;
+        top: 50%;
+        left: 50%;
+        width: min(var(--famous-sites-popover-width, 780px), calc(100vw - 48px));
+        border: 1px solid var(--holmes-line);
+        border-radius: 12px;
+        background: #ffffff;
+        box-shadow: 0 24px 64px #00000045;
+        max-height: min(720px, calc(100vh - 72px));
+        overflow: hidden;
+        padding: 12px;
+        transform: translate(-50%, -50%);
+      }
+
+      .famous-sites-popover::before {
+        display: none;
+      }
+
+      .famous-sites-popover-head {
+        display: grid;
+        grid-template-columns: minmax(0, 1fr) auto auto;
+        align-items: center;
+        gap: 12px;
+        margin-bottom: 12px;
+        padding-bottom: 10px;
+        border-bottom: 1px solid var(--holmes-line);
+        color: var(--holmes-muted);
+        font-size: 12px;
         font-weight: 700;
-        margin-top: 6px;
+      }
+
+      .famous-sites-popover-head strong {
+        color: var(--holmes-ink);
+        font-size: 12px;
+        line-height: 16px;
+      }
+
+      .famous-sites-close {
+        position: relative;
+        display: inline-grid;
+        place-items: center;
+        width: 24px;
+        height: 24px;
+        border: 0;
+        border-radius: 6px;
+        background: transparent;
+        color: var(--holmes-muted);
+        cursor: pointer;
+        transition: background 0.15s ease, color 0.15s ease;
+      }
+
+      .famous-sites-close::before,
+      .famous-sites-close::after {
+        position: absolute;
+        width: 12px;
+        height: 2px;
+        border-radius: 999px;
+        background: currentColor;
+        content: "";
+      }
+
+      .famous-sites-close::before {
+        transform: rotate(45deg);
+      }
+
+      .famous-sites-close::after {
+        transform: rotate(-45deg);
+      }
+
+      .famous-sites-close:hover,
+      .famous-sites-close:focus-visible {
+        color: var(--holmes-primary);
+        background: var(--holmes-primary-light);
+        outline: none;
+      }
+
+      .famous-sites-grid {
+        display: grid;
+        grid-template-columns: repeat(var(--famous-sites-columns, 4), minmax(0, 1fr));
+        gap: 8px;
+        max-height: calc(min(720px, calc(100vh - 72px)) - 62px);
+        overflow: auto;
+        overscroll-behavior: contain;
+        padding-right: 2px;
+      }
+
+      .famous-sites-item {
+        min-width: 0;
+        border: 1px solid var(--holmes-line);
+        border-radius: 8px;
+        background: var(--holmes-surface);
+        color: var(--holmes-ink);
+        font-size: 12px;
+        font-weight: 600;
+        line-height: 16px;
+        padding: 7px 9px;
+        overflow-wrap: anywhere;
       }
 
       .material-spec {
@@ -799,6 +919,32 @@
           height: 16px;
         }
 
+        .famous-sites-popover {
+          position: fixed;
+          inset: auto;
+          top: 50%;
+          left: 50%;
+          width: calc(100vw - 24px);
+          max-height: min(74vh, 560px);
+          padding: 12px;
+          transform: translate(-50%, -50%);
+        }
+
+        .famous-sites-popover::before {
+          display: none;
+        }
+
+        .famous-sites-grid {
+          grid-template-columns: repeat(2, minmax(0, 1fr));
+          gap: 6px;
+          max-height: calc(min(74vh, 560px) - 62px);
+        }
+
+        .famous-sites-item {
+          font-size: 11px;
+          padding: 6px 7px;
+        }
+
         .material-spec {
           font-size: 12px;
           white-space: normal;
@@ -944,6 +1090,7 @@
   </head>
   <body>
     <main class="page">
+      <div class="famous-sites-backdrop" id="famous-sites-backdrop" aria-hidden="true"></div>
       <header class="hero">
         <div>
           <p class="kicker">multiFORCE GIF Catalog</p>
@@ -1308,12 +1455,23 @@
             sites.push(site);
           }
         }
-        return sites;
+        return sites.sort((a, b) => a.localeCompare(b, "zh-Hant"));
       }
 
-      function renderFamousSitesLine(items) {
+      function famousSitePopupLayout(count) {
+        const safeCount = Math.max(1, Number(count) || 1);
+        const columns = safeCount <= 24 ? 4 : safeCount <= 35 ? 5 : safeCount <= 48 ? 6 : safeCount <= 64 ? 7 : 8;
+        const itemWidth = 156;
+        const gap = 8;
+        const padding = 24;
+        const width = columns * itemWidth + (columns - 1) * gap + padding;
+        return { columns, width };
+      }
+
+      function renderFamousSitesLine(items, categoryType) {
         if (activeMainType !== "創意型") return "";
         const sites = famousSitesForSection(items);
+        const categoryName = displayCategory(categoryType);
         if (!sites.length) {
           return `<p class="famous-sites"><strong>可投放的知名網站：</strong>尚無知名媒體資料</p>`;
         }
@@ -1323,14 +1481,22 @@
         if (sites.length <= collapsedCount) {
           return `<p class="famous-sites"><strong>可投放的知名網站：</strong>${escapeHtml(summaryText)}</p>`;
         }
-        const fullText = sites.join("、");
+        const siteItems = sites.map((site) => `<span class="famous-sites-item">${escapeHtml(site)}</span>`).join("");
+        const layout = famousSitePopupLayout(sites.length);
         return `
-          <details class="famous-sites">
+          <details class="famous-sites" style="--famous-sites-columns: ${layout.columns}; --famous-sites-popover-width: ${layout.width}px;">
             <summary aria-label="展開或收合可投放的知名網站" title="展開或收合完整網站清單">
               <span class="famous-sites-preview"><strong>可投放的知名網站：</strong><span class="famous-sites-summary">${escapeHtml(summaryText)}</span><span class="famous-sites-total">共 ${sites.length} 個網站</span></span>
               <span class="info-disclosure-toggle" aria-hidden="true"></span>
             </summary>
-            <span class="famous-sites-full">${escapeHtml(fullText)}</span>
+            <div class="famous-sites-popover" role="dialog" aria-label="${escapeHtml(categoryName)} 可投放的知名網站清單">
+              <div class="famous-sites-popover-head">
+                <strong>${escapeHtml(categoryName)} 可投放的知名網站</strong>
+                <span>共 ${sites.length} 個網站</span>
+                <button class="famous-sites-close" type="button" aria-label="關閉知名網站清單" title="關閉"></button>
+              </div>
+              <div class="famous-sites-grid">${siteItems}</div>
+            </div>
           </details>
         `;
       }
@@ -1808,7 +1974,7 @@
                   <h2>${escapeHtml(displayCategory(type))}</h2>
                   ${categoryMaterialSpec(type) ? `<span class="material-spec">${escapeHtml(categoryMaterialSpec(type))}</span>` : ""}
                 </div>
-                ${renderFamousSitesLine(items)}
+                ${renderFamousSitesLine(items, type)}
               </div>
               <span>${items.length} 項</span>
             </header>
@@ -1885,6 +2051,21 @@
         const stickyOffset = toolbarOffset + typebarOffset;
         const targetTop = window.scrollY + content.getBoundingClientRect().top - stickyOffset - 8;
         window.scrollTo({ top: Math.max(0, targetTop), behavior: "smooth" });
+      }
+
+      function closeFamousSitePopovers(except = null) {
+        document.querySelectorAll("details.famous-sites[open]").forEach((details) => {
+          if (details !== except) details.open = false;
+        });
+        requestAnimationFrame(syncFamousSiteBackdrop);
+      }
+
+      function syncFamousSiteBackdrop() {
+        const backdrop = document.getElementById("famous-sites-backdrop");
+        if (!backdrop) return;
+        const isOpen = Boolean(document.querySelector("details.famous-sites[open]"));
+        backdrop.classList.toggle("is-active", isOpen);
+        document.body.classList.toggle("famous-sites-modal-open", isOpen);
       }
 
       async function init() {
@@ -1976,6 +2157,32 @@
       window.addEventListener("resize", () => {
         updateTypebarHints();
         startTypebarPeekHint();
+      });
+      document.addEventListener("toggle", (event) => {
+        const details = event.target;
+        if (!(details instanceof HTMLDetailsElement) || !details.classList.contains("famous-sites")) return;
+        if (details.open) closeFamousSitePopovers(details);
+        requestAnimationFrame(syncFamousSiteBackdrop);
+      }, true);
+      document.addEventListener("click", (event) => {
+        if (event.target.id === "famous-sites-backdrop") {
+          closeFamousSitePopovers();
+          return;
+        }
+        const closeButton = event.target.closest(".famous-sites-close");
+        if (closeButton) {
+          event.preventDefault();
+          event.stopPropagation();
+          const details = closeButton.closest("details.famous-sites");
+          if (details) details.open = false;
+          syncFamousSiteBackdrop();
+          return;
+        }
+        if (event.target.closest("details.famous-sites")) return;
+        closeFamousSitePopovers();
+      });
+      document.addEventListener("keydown", (event) => {
+        if (event.key === "Escape") closeFamousSitePopovers();
       });
       init();
     </script>
