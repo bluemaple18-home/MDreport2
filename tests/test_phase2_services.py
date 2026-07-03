@@ -1733,6 +1733,24 @@ class Phase2ServicesTests(unittest.TestCase):
             self.assertEqual(network_usage["child"]["request"], 90.0)
             self.assertEqual(network_usage["main"]["request"], 210.0)
             self.assertAlmostEqual(float(network_usage["childRequestShare"]), 30.0, places=4)
+            media_quality_mix = {
+                str(row["metric"]): row
+                for row in charts_snapshot["mediaQualityMix"]
+                if str(row.get("month") or "") == "2026-04"
+            }
+            self.assertEqual(media_quality_mix["request"]["generalMedia"], 200)
+            self.assertEqual(media_quality_mix["request"]["generalMediaRaw"], 200)
+            self.assertEqual(media_quality_mix["request"]["knownMedia"], 100)
+            self.assertEqual(media_quality_mix["request"]["generalSharePct"], 67)
+            self.assertEqual(media_quality_mix["request"]["knownSharePct"], 33)
+            self.assertEqual(media_quality_mix["request"]["source"], "ssp3_api:pb0_request")
+            self.assertEqual(media_quality_mix["request"]["field"], "request_including_padding")
+            self.assertEqual(media_quality_mix["impression"]["generalMedia"], 200)
+            self.assertEqual(media_quality_mix["impression"]["knownMedia"], 100)
+            self.assertEqual(media_quality_mix["impression"]["generalExcludedGroupId"], 117)
+            self.assertEqual(media_quality_mix["impression"]["generalExcludedZoneCount"], 2)
+            self.assertEqual(media_quality_mix["impression"]["source"], "ssp3_api")
+            self.assertEqual(media_quality_mix["impression"]["field"], "impress_excluding_padding")
             traffic_creative = charts_snapshot["trafficDaily"]["creative"][0]
             self.assertEqual(traffic_creative["request"], 37.0)
             self.assertAlmostEqual(float(traffic_creative["dailyRequest"]), 1.23, places=2)

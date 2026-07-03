@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState, type ReactNode } from "react";
-import type { MonthlyChartMetricRow, MonthlyChartsSnapshot, MonthlyNetworkUsageRow } from "../../types";
+import type { MonthlyChartMetricRow, MonthlyChartsSnapshot, MonthlyMediaQualityMixRow, MonthlyNetworkUsageRow } from "../../types";
 import { formatAmount, formatNumber, formatPercent } from "../../utils/format";
 import { DataStateBlock } from "../ui";
 
@@ -44,6 +44,12 @@ function n(value: unknown): number {
 function monthLabel(month: string): string {
   const parts = month.split("-");
   return parts.length === 2 ? `${Number(parts[1])}月` : month;
+}
+
+function englishMonthLabel(month: string): string {
+  const labels = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+  const index = Number(month.slice(5, 7)) - 1;
+  return labels[index] || month;
 }
 
 function formatFormatName(name: unknown): string {
@@ -856,11 +862,6 @@ function NetworkUsageSummaryTable({
         {render(month)}
       </div>
     ));
-  const englishMonthLabel = (month: string) => {
-    const labels = ["Jan.", "Feb.", "Mar.", "Apr.", "May.", "Jun.", "Jul.", "Aug.", "Sep.", "Oct.", "Nov.", "Dec."];
-    const index = Number(month.slice(5, 7)) - 1;
-    return labels[index] || month;
-  };
 
   return (
     <div
@@ -872,7 +873,7 @@ function NetworkUsageSummaryTable({
       <div className="monthly-network-year">2026</div>
       {months.map((month) => (
         <div key={month} className="monthly-network-month">
-          {englishMonthLabel(month)}
+          {englishMonthLabel(month)}.
         </div>
       ))}
       <div className="monthly-network-section">Total</div>
@@ -904,6 +905,46 @@ function NetworkUsageSummaryTable({
       {cells((month) => <span>{formatWan(valueFor(month, "child", "dailyImpress"))}</span>)}
       <div className="monthly-network-row-label">TW-Fill Rate</div>
       {cells((month) => <span>{fillRateFor(month, "child")}</span>)}
+    </div>
+  );
+}
+
+function MediaQualityMixTable({ rows, months }: { rows: MonthlyMediaQualityMixRow[]; months: string[] }) {
+  const byMonthMetric = new Map(rows.map((row) => [`${row.month}:${row.metric}`, row]));
+  const displayMonths = [...months].reverse();
+  const metricKeys: Array<"request" | "impression"> = ["request", "impression"];
+
+  return (
+    <div className="monthly-media-quality-table-wrap">
+      <table className="monthly-media-quality-table" aria-label="媒體類別請求與曝光占比">
+        <thead>
+          <tr>
+            <th colSpan={2}>媒體類別</th>
+            <th>一般媒體</th>
+            <th>占比</th>
+            <th>知名媒體</th>
+            <th>占比</th>
+          </tr>
+        </thead>
+        <tbody>
+          {displayMonths.map((month) =>
+            metricKeys.map((metric, metricIndex) => {
+              const row = byMonthMetric.get(`${month}:${metric}`);
+              const isImpression = metric === "impression";
+              return (
+                <tr key={`${month}:${metric}`} className={isImpression ? "is-impression" : ""}>
+                  {metricIndex === 0 ? <th rowSpan={2} className="monthly-media-quality-month">{englishMonthLabel(month)}</th> : null}
+                  <th className="monthly-media-quality-metric">{row?.metricLabel || (isImpression ? "曝光數" : "請求數")}</th>
+                  <td className="monthly-media-quality-general">{formatNumber(row?.generalMedia || 0)}</td>
+                  <td className="monthly-media-quality-general">{formatPercent(row?.generalSharePct || 0)}</td>
+                  <td className="monthly-media-quality-known">{formatNumber(row?.knownMedia || 0)}</td>
+                  <td className="monthly-media-quality-known is-share">{formatPercent(row?.knownSharePct || 0)}</td>
+                </tr>
+              );
+            })
+          )}
+        </tbody>
+      </table>
     </div>
   );
 }
@@ -1222,6 +1263,7 @@ export function MonthlyChartsWorkspace({ snapshot, busy }: Props) {
   const monthly = rowsForMonths(snapshot?.monthly || [], effectiveMonths);
   const creativeTrafficDaily = rowsForMonths(snapshot?.trafficDaily?.creative || [], effectiveMonths);
   const networkUsage = rowsForMonths(snapshot?.networkUsage || [], effectiveMonths);
+  const mediaQualityMix = rowsForMonths(snapshot?.mediaQualityMix || [], effectiveMonths);
   const totalRequest = useMemo(() => monthly.reduce((sum, row) => sum + n(row.request), 0), [monthly]);
   const selectedMonthLabel = effectiveMonths.length === months.length ? "所選月份" : effectiveMonths.map(monthLabel).join(" / ");
   const latest = monthly[monthly.length - 1];
@@ -1371,6 +1413,15 @@ export function MonthlyChartsWorkspace({ snapshot, busy }: Props) {
             </div>
             <CopyableAsset id="monthly-asset-network-summary-table" title="每月整體流量表" copied={copiedAssetId === "monthly-asset-network-summary-table"} onCopy={copyAsset}>
               <NetworkUsageSummaryTable months={effectiveMonths} monthly={monthly} rows={networkUsage} />
+            </CopyableAsset>
+          </AssetGroup>
+
+          <AssetGroup
+            titlePrefix="mF聯播網 "
+            titleHighlight="媒體類別請求與曝光占比"
+          >
+            <CopyableAsset id="monthly-asset-media-quality-mix" title="一般媒體 / 知名媒體" copied={copiedAssetId === "monthly-asset-media-quality-mix"} onCopy={copyAsset}>
+              <MediaQualityMixTable rows={mediaQualityMix} months={effectiveMonths} />
             </CopyableAsset>
           </AssetGroup>
 

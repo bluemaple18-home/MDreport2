@@ -2644,6 +2644,77 @@
   padding: 0 2px;
 }
 
+.monthly-media-quality-table-wrap {
+  overflow-x: auto;
+  width: 100%;
+}
+
+.monthly-media-quality-table {
+  border-collapse: collapse;
+  color: #000000;
+  font-family: Arial, "Microsoft JhengHei", sans-serif;
+  font-size: 24px;
+  line-height: 1.12;
+  margin: 0 auto;
+  min-width: 980px;
+  table-layout: fixed;
+  width: min(1180px, 100%);
+}
+
+.monthly-media-quality-table th,
+.monthly-media-quality-table td {
+  border: 2px solid #111111;
+  padding: 12px 16px;
+  text-align: center;
+  white-space: nowrap;
+}
+
+.monthly-media-quality-table thead th {
+  background: #ffffff;
+  font-size: 26px;
+  font-weight: 900;
+}
+
+.monthly-media-quality-table thead th:nth-child(2),
+.monthly-media-quality-table thead th:nth-child(3) {
+  background: #d9d9d9;
+}
+
+.monthly-media-quality-table thead th:nth-child(4),
+.monthly-media-quality-table thead th:nth-child(5) {
+  background: #ffc000;
+}
+
+.monthly-media-quality-month {
+  background: #ffffff;
+  font-size: 28px;
+  font-weight: 900;
+  width: 120px;
+}
+
+.monthly-media-quality-metric {
+  font-weight: 900;
+  width: 180px;
+}
+
+.monthly-media-quality-table .is-impression .monthly-media-quality-metric {
+  background: #f8e0cf;
+}
+
+.monthly-media-quality-table .is-impression .monthly-media-quality-general {
+  background: #f2f2f2;
+}
+
+.monthly-media-quality-table .is-impression .monthly-media-quality-known {
+  background: #f8e0cf;
+}
+
+.monthly-media-quality-table .is-impression .monthly-media-quality-known.is-share {
+  background: #f8e7c8;
+  color: #d60000;
+  font-weight: 900;
+}
+
 .monthly-stacked-card h3,
 .monthly-pie-card h3 {
   margin: 8px 0 0;

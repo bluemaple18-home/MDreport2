@@ -3108,6 +3108,7 @@ class CanonicalService:
         creative_daily_rows: list[dict[str, object]] = []
         creative_traffic_rows: list[dict[str, object]] = []
         network_usage_rows: list[dict[str, object]] = []
+        media_quality_mix_rows: list[dict[str, object]] = []
         for month_text in month_keys:
             rows = self.repo.read_monthly_report_rows(month=month_text)
             monthly = empty_month(month_text)
@@ -3139,6 +3140,55 @@ class CanonicalService:
                     if include_padding_impress and key == "impress":
                         row_value = padded_impress_value(row)
                     target[key] = float(target.get(key) or 0.0) + float(row_value or 0.0)
+
+            def media_quality_sum(*, source: str, field: str, media_quality: str, exclude_child_group: bool) -> float:
+                total = 0.0
+                for row in rows:
+                    if str(row.get("source") or "") != source:
+                        continue
+                    if str(row.get("media_quality") or "") != media_quality:
+                        continue
+                    if exclude_child_group and int(row.get("zone_id") or 0) in child_zone_ids:
+                        continue
+                    total += float(row.get(field) or 0.0)
+                return total
+
+            def append_media_quality_mix(*, metric: str, metric_label: str, source: str, field: str) -> None:
+                general_raw = media_quality_sum(source=source, field=field, media_quality="一般媒體", exclude_child_group=False)
+                general = media_quality_sum(source=source, field=field, media_quality="一般媒體", exclude_child_group=True)
+                known = media_quality_sum(source=source, field=field, media_quality="知名媒體", exclude_child_group=False)
+                denom = general + known
+                media_quality_mix_rows.append(
+                    {
+                        "month": month_text,
+                        "metric": metric,
+                        "metricLabel": metric_label,
+                        "generalMedia": round(general),
+                        "generalMediaRaw": round(general_raw),
+                        "generalExcludedGroupId": int(child_group.get("group_id") or 117),
+                        "generalExcludedGroupName": child_group_name,
+                        "generalExcludedZoneCount": len(child_zone_ids),
+                        "generalExcludedAmount": round(max(0.0, general_raw - general)),
+                        "generalSharePct": round((general / denom * 100.0) if denom > 0 else 0.0),
+                        "knownMedia": round(known),
+                        "knownSharePct": round((known / denom * 100.0) if denom > 0 else 0.0),
+                        "source": source,
+                        "field": field,
+                    }
+                )
+
+            append_media_quality_mix(
+                metric="request",
+                metric_label="請求數",
+                source="ssp3_api:pb0_request",
+                field="request_including_padding",
+            )
+            append_media_quality_mix(
+                metric="impression",
+                metric_label="曝光數",
+                source="ssp3_api",
+                field="impress_excluding_padding",
+            )
 
             for row in rows:
                 if _is_monthly_creative_request_summary_row(row):
@@ -3377,6 +3427,7 @@ class CanonicalService:
                 "creative": creative_traffic_rows,
             },
             "networkUsage": network_usage_rows,
+            "mediaQualityMix": media_quality_mix_rows,
             "networkGroup": {
                 "groupId": int(child_group.get("group_id") or 117),
                 "groupName": child_group_name,

@@ -285,6 +285,23 @@ export type MonthlyNetworkUsageRow = {
   childInvestmentShare: number;
 };
 
+export type MonthlyMediaQualityMixRow = {
+  month: string;
+  metric: "request" | "impression" | string;
+  metricLabel: string;
+  generalMedia: number;
+  generalMediaRaw?: number;
+  generalExcludedGroupId?: number;
+  generalExcludedGroupName?: string;
+  generalExcludedZoneCount?: number;
+  generalExcludedAmount?: number;
+  generalSharePct: number;
+  knownMedia: number;
+  knownSharePct: number;
+  source: string;
+  field: string;
+};
+
 export type MonthlyChartsSnapshot = {
   source: string;
   months: string[];
@@ -298,6 +315,7 @@ export type MonthlyChartsSnapshot = {
     creative?: MonthlyChartMetricRow[];
   };
   networkUsage: MonthlyNetworkUsageRow[];
+  mediaQualityMix?: MonthlyMediaQualityMixRow[];
   networkGroup?: {
     groupId: number;
     groupName: string;
