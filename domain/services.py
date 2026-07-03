@@ -24,6 +24,7 @@ from infra.sqlite.repository import SQLiteRepository
 from infra.ssp_api import (
     SSP_MONTHLY_CREATIVE_REQUEST_SIZE_IDS,
     SSP_MONTHLY_COUNTRY_DIMENSIONS,
+    SSP_MONTHLY_ZONE_MEDIA_QUALITY_DIMENSIONS,
     SSP_MONTHLY_ZONE_SIZE_DIMENSIONS,
     SspApiClient,
     build_ssp_size_id_filter,
@@ -2795,6 +2796,82 @@ class CanonicalService:
             "login_email": login_email,
             "source_name": settings.source_name,
             "sum_row": sum_row,
+        }
+
+    def backfill_monthly_report_zone_media_quality(
+        self,
+        *,
+        start_day: str,
+        end_day: str,
+        pb: int = 0,
+        email: str | None = None,
+        password: str | None = None,
+        scope_check_url: str | None = None,
+        api_base_url: str | None = None,
+        auth_decrypt_key: str | None = None,
+        service_id: int | None = None,
+        source_name: str | None = None,
+        timeout_seconds: int | None = None,
+    ) -> dict[str, object]:
+        settings = resolve_ssp_api_settings(
+            email=email,
+            password=password,
+            scope_check_url=scope_check_url,
+            api_base_url=api_base_url,
+            auth_decrypt_key=auth_decrypt_key,
+            service_id=service_id,
+            source_name=source_name,
+            timeout_seconds=timeout_seconds,
+        )
+        client = SspApiClient(settings)
+        bundle = client.fetch_monthly_zone_campaign_size_bundle(
+            start_day=start_day,
+            end_day=end_day,
+            pb=pb,
+            dimensions=SSP_MONTHLY_ZONE_MEDIA_QUALITY_DIMENSIONS,
+        )
+        raw_rows = [row for row in bundle.get("rows", []) if isinstance(row, dict)]
+        zone_rows: list[dict[str, object]] = []
+        for row in raw_rows:
+            data_time = str(row.get("data_time") or "")
+            month = data_time[:7]
+            zone_rows.append(
+                {
+                    "month": month,
+                    "zone_id": row.get("zone_id"),
+                    "zone_name": row.get("zoneName"),
+                    "site_id": row.get("site_id"),
+                    "site_name": row.get("siteName"),
+                    "media_quality": row.get("media_quality"),
+                }
+            )
+        months = sorted({str(row.get("month") or "") for row in zone_rows if str(row.get("month") or "")})
+        totals = {"input_zone_count": 0, "matched_zone_count": 0, "updated_row_count": 0}
+        with self.repo.connect_monthly_report() as conn:
+            for month in months:
+                result = self.repo.backfill_monthly_report_zone_media_quality(
+                    conn,
+                    month=month,
+                    zone_rows=[row for row in zone_rows if str(row.get("month") or "") == month],
+                )
+                for key in totals:
+                    totals[key] += int(result.get(key) or 0)
+            conn.commit()
+        return {
+            "status": "ok",
+            "workflow": "monthly",
+            "report_kind": "ssp_monthly_zone_media_quality",
+            "monthly_report_db_path": str(self.repo.monthly_report_db_path),
+            "start_day": start_day,
+            "end_day": end_day,
+            "months": months,
+            "records_total": int(bundle.get("records_total") or 0),
+            "row_count": len(raw_rows),
+            "report_id": int(bundle.get("report_id") or 0),
+            "report_ids": list(bundle.get("report_ids") or []),
+            "pb": int(pb),
+            "dimension_ids": [str(item.get("id") or "") for item in SSP_MONTHLY_ZONE_MEDIA_QUALITY_DIMENSIONS],
+            **totals,
         }
 
     def build_monthly_media_cost_analysis(self, *, month: str) -> dict[str, object]:

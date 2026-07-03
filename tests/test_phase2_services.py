@@ -1470,7 +1470,13 @@ class Phase2ServicesTests(unittest.TestCase):
                 if pb not in {0, 1}:
                     raise AssertionError("monthly SSP fetch should use pb=1 delivery and pb=0 request")
                 if pb == 0:
-                    if [item["id"] for item in dimensions or []] != ["data_time", "zone_id", "creative_size_id"]:
+                    if [item["id"] for item in dimensions or []] != [
+                        "data_time",
+                        "site_id",
+                        "zone_id",
+                        "creative_size_id",
+                        "media_quality",
+                    ]:
                         raise AssertionError("monthly SSP request fetch should use zone size dimensions")
                     if filters:
                         values = ((filters or [{}])[0].get("value") if filters else []) or []
@@ -1485,11 +1491,14 @@ class Phase2ServicesTests(unittest.TestCase):
                 rows = [
                     {
                         "data_time": "2026-04",
+                        "site_id": "49",
+                        "siteName": "Plurk_PC",
                         "zone_id": "1001",
                         "zoneName": "Slot A",
                         "campaign_id": "C1" if pb == 1 else "",
                         "campaignName": "Campaign A" if pb == 1 else "",
                         "creative_size_id": "純蓋板 300x250" if pb == 1 else "",
+                        "media_quality": "知名媒體",
                         "request": "10" if pb == 1 else ("12" if is_creative_request else "100"),
                         "impress": "100" if pb == 1 else ("12" if is_creative_request else "120"),
                         "click": "5" if pb == 1 else "0",
@@ -1498,11 +1507,14 @@ class Phase2ServicesTests(unittest.TestCase):
                     },
                     {
                         "data_time": "2026-04",
+                        "site_id": "50",
+                        "siteName": "一般網站",
                         "zone_id": "1002",
                         "zoneName": "Slot B",
                         "campaign_id": "C2" if pb == 1 else "",
                         "campaignName": "Campaign B" if pb == 1 else "",
                         "creative_size_id": "320x480",
+                        "media_quality": "一般媒體",
                         "request": "20" if pb == 1 else ("25" if is_creative_request else "200"),
                         "impress": "200" if pb == 1 else ("25" if is_creative_request else "250"),
                         "click": "10" if pb == 1 else "0",
@@ -1612,6 +1624,9 @@ class Phase2ServicesTests(unittest.TestCase):
             self.assertEqual(sum(float(row["request"] or 0.0) for row in request_summary_rows), 300.0)
             self.assertEqual(sum(float(row["request"] or 0.0) for row in creative_request_rows), 37.0)
             c1_delivery_row = next(row for row in rows if str(row.get("campaign_id") or "") == "C1")
+            self.assertEqual(c1_delivery_row["site_id"], 49)
+            self.assertEqual(c1_delivery_row["site_name"], "Plurk_PC")
+            self.assertEqual(c1_delivery_row["media_quality"], "知名媒體")
             self.assertEqual(str(c1_delivery_row["ad_format"]), "創意廣告")
 
             snapshot = svc.build_monthly_media_cost_analysis(month="2026-04")

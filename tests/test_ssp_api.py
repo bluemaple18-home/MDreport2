@@ -185,6 +185,7 @@ class SspApiTests(unittest.TestCase):
                     "supplierName": "域動測試",
                     "site_id": "784",
                     "siteName": "DEMO link",
+                    "media_quality": "知名媒體",
                     "request": "2885",
                     "impress": "1386",
                     "click": "3",
@@ -208,6 +209,7 @@ class SspApiTests(unittest.TestCase):
         self.assertEqual(float(row["clicks"]), 3.0)
         self.assertEqual(float(row["revenue"]), 2.08)
         self.assertEqual(float(row["dsp_amount"]), 8.32)
+        self.assertEqual(row["media_quality"], "知名媒體")
 
     def test_monthly_zone_campaign_size_payload_uses_monthly_dimensions_and_pb_default(self) -> None:
         payload = build_ssp_monthly_zone_campaign_size_report_condition_payload(
@@ -219,7 +221,7 @@ class SspApiTests(unittest.TestCase):
         self.assertEqual(payload["pb"], {"id": 1, "name": "不含墊檔"})
         self.assertEqual(
             [item["id"] for item in payload["dimension"]],
-            ["data_time", "zone_id", "campaign_id", "creative_size_id"],
+            ["data_time", "site_id", "zone_id", "campaign_id", "creative_size_id", "media_quality"],
         )
 
     def test_monthly_creative_request_filter_uses_pages_a_size_ids(self) -> None:
@@ -254,11 +256,14 @@ class SspApiTests(unittest.TestCase):
             [
                 {
                     "data_time": "2026-04",
+                    "site_id": "784",
+                    "siteName": "DEMO link",
                     "zone_id": "10230",
                     "zoneName": "DEMO LINK 專用",
                     "campaign_id": "901",
                     "campaignName": "Order A",
                     "creative_size_id": "300x250",
+                    "media_quality": "知名媒體",
                     "request": "1000",
                     "impress": "500",
                     "click": "25",
@@ -273,11 +278,14 @@ class SspApiTests(unittest.TestCase):
         row = rows[0]
         self.assertEqual(row["source"], "ssp3_api")
         self.assertEqual(row["month"], "2026-04")
+        self.assertEqual(row["site_id"], 784)
+        self.assertEqual(row["site_name"], "DEMO link")
         self.assertEqual(row["zone_id"], 10230)
         self.assertEqual(row["zone_name"], "DEMO LINK 專用")
         self.assertEqual(row["campaign_id"], "901")
         self.assertEqual(row["campaign_name"], "Order A")
         self.assertEqual(row["creative_size_id"], "300x250")
+        self.assertEqual(row["media_quality"], "知名媒體")
         self.assertEqual(float(row["request"]), 1000.0)
         self.assertEqual(float(row["impress"]), 500.0)
         self.assertEqual(float(row["click"]), 25.0)

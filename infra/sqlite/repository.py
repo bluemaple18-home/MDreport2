@@ -68,6 +68,7 @@ SSP_RAW_COLUMNS = [
     "supplier_name",
     "site_id",
     "site_name",
+    "media_quality",
 ]
 
 SSP_RAW_TABLE_SQL = """
@@ -91,6 +92,7 @@ CREATE TABLE IF NOT EXISTS ssp_raw (
   supplier_name TEXT NOT NULL DEFAULT '',
   site_id INTEGER NOT NULL DEFAULT 0,
   site_name TEXT NOT NULL DEFAULT '',
+  media_quality TEXT NOT NULL DEFAULT '',
   updated_at TEXT NOT NULL DEFAULT ''
 );
 CREATE INDEX IF NOT EXISTS idx_ssp_raw_row ON ssp_raw(row_order);
@@ -215,6 +217,7 @@ CREATE TABLE IF NOT EXISTS ssp_performance_facts (
   supplier_name TEXT NOT NULL DEFAULT '',
   site_id INTEGER NOT NULL DEFAULT 0,
   site_name TEXT NOT NULL DEFAULT '',
+  media_quality TEXT NOT NULL DEFAULT '',
   placement_id INTEGER NOT NULL DEFAULT 0,
   placement_name TEXT NOT NULL DEFAULT '',
   zone_group_id INTEGER NOT NULL DEFAULT 0,
@@ -278,6 +281,7 @@ SSP_PERFORMANCE_COLUMNS = [
     "supplier_name",
     "site_id",
     "site_name",
+    "media_quality",
     "placement_id",
     "placement_name",
     "zone_group_id",
@@ -422,11 +426,14 @@ CREATE TABLE IF NOT EXISTS monthly_report_rows (
   source TEXT NOT NULL DEFAULT '',
   month TEXT NOT NULL DEFAULT '',
   data_time TEXT NOT NULL DEFAULT '',
+  site_id INTEGER NOT NULL DEFAULT 0,
+  site_name TEXT NOT NULL DEFAULT '',
   zone_id INTEGER NOT NULL DEFAULT 0,
   zone_name TEXT NOT NULL DEFAULT '',
   campaign_id TEXT NOT NULL DEFAULT '',
   campaign_name TEXT NOT NULL DEFAULT '',
   creative_size_id TEXT NOT NULL DEFAULT '',
+  media_quality TEXT NOT NULL DEFAULT '',
   ad_format TEXT NOT NULL DEFAULT '',
   ad_format_rule TEXT NOT NULL DEFAULT '',
   request REAL NOT NULL DEFAULT 0.0,
@@ -496,11 +503,14 @@ MONTHLY_REPORT_ROW_COLUMNS = [
     "source",
     "month",
     "data_time",
+    "site_id",
+    "site_name",
     "zone_id",
     "zone_name",
     "campaign_id",
     "campaign_name",
     "creative_size_id",
+    "media_quality",
     "ad_format",
     "ad_format_rule",
     "request",
@@ -661,6 +671,17 @@ class SQLiteRepository:
 
     def _ensure_ssp_raw_table(self, conn: sqlite3.Connection) -> None:
         conn.executescript(SSP_RAW_TABLE_SQL)
+        existing_columns = {
+            str(row[1] or "")
+            for row in conn.execute("PRAGMA table_info(ssp_raw)").fetchall()
+            if row
+        }
+        required_columns = {
+            "media_quality": "TEXT NOT NULL DEFAULT ''",
+        }
+        for column_name, column_sql in required_columns.items():
+            if column_name not in existing_columns:
+                conn.execute(f"ALTER TABLE ssp_raw ADD COLUMN {column_name} {column_sql}")
 
     def _ensure_ssp_media_slots_table(self, conn: sqlite3.Connection) -> None:
         conn.executescript(SSP_MEDIA_SLOT_TABLE_SQL)
@@ -680,6 +701,17 @@ class SQLiteRepository:
 
     def _ensure_ssp_performance_tables(self, conn: sqlite3.Connection) -> None:
         conn.executescript(SSP_PERFORMANCE_TABLE_SQL)
+        existing_columns = {
+            str(row[1] or "")
+            for row in conn.execute("PRAGMA table_info(ssp_performance_facts)").fetchall()
+            if row
+        }
+        required_columns = {
+            "media_quality": "TEXT NOT NULL DEFAULT ''",
+        }
+        for column_name, column_sql in required_columns.items():
+            if column_name not in existing_columns:
+                conn.execute(f"ALTER TABLE ssp_performance_facts ADD COLUMN {column_name} {column_sql}")
 
     def _ensure_ssp_ad_group_monitor_tables(self, conn: sqlite3.Connection) -> None:
         conn.executescript(SSP_AD_GROUP_MONITOR_TABLE_SQL)
@@ -783,6 +815,7 @@ class SQLiteRepository:
                     "supplier_name": row.get("supplier_name"),
                     "site_id": row.get("site_id"),
                     "site_name": row.get("site_name"),
+                    "media_quality": row.get("media_quality"),
                     "request": row.get("request"),
                     "impression": row.get("impression"),
                     "clicks": row.get("clicks"),
@@ -921,6 +954,9 @@ class SQLiteRepository:
             if row
         }
         required_columns = {
+            "site_id": "INTEGER NOT NULL DEFAULT 0",
+            "site_name": "TEXT NOT NULL DEFAULT ''",
+            "media_quality": "TEXT NOT NULL DEFAULT ''",
             "ad_format": "TEXT NOT NULL DEFAULT ''",
             "ad_format_rule": "TEXT NOT NULL DEFAULT ''",
             "request_including_padding": "REAL NOT NULL DEFAULT 0.0",
@@ -1450,7 +1486,7 @@ class SQLiteRepository:
             normalized: list[object] = []
             for col in MONTHLY_REPORT_ROW_COLUMNS:
                 value = row.get(col, "")
-                if col == "zone_id":
+                if col in {"site_id", "zone_id"}:
                     try:
                         normalized.append(int(value or 0))
                     except Exception:
@@ -1495,8 +1531,9 @@ class SQLiteRepository:
             self._ensure_monthly_report_tables(conn)
             cur = conn.execute(
                 """
-                SELECT id, run_id, source, month, data_time, zone_id, zone_name, campaign_id,
-                  campaign_name, creative_size_id, ad_format, ad_format_rule, request,
+                SELECT id, run_id, source, month, data_time, site_id, site_name, zone_id,
+                  zone_name, campaign_id, campaign_name, creative_size_id, media_quality,
+                  ad_format, ad_format_rule, request,
                   request_including_padding, request_excluding_padding, impress,
                   impress_including_padding, impress_excluding_padding, active_view, active_view_rate,
                   click, ctr, ecpm, ecpc, invalid_impress, invalid_click, profit, site_mu,
@@ -1513,11 +1550,14 @@ class SQLiteRepository:
                 "source",
                 "month",
                 "data_time",
+                "site_id",
+                "site_name",
                 "zone_id",
                 "zone_name",
                 "campaign_id",
                 "campaign_name",
                 "creative_size_id",
+                "media_quality",
                 "ad_format",
                 "ad_format_rule",
                 "request",
@@ -1542,6 +1582,57 @@ class SQLiteRepository:
                 "updated_at",
             ]
             return [dict(zip(keys, raw)) for raw in cur.fetchall()]
+
+    def backfill_monthly_report_zone_media_quality(
+        self,
+        conn: sqlite3.Connection,
+        *,
+        month: str,
+        zone_rows: list[dict[str, object]],
+    ) -> dict[str, int]:
+        self._ensure_monthly_report_tables(conn)
+        now = _now()
+        normalized_month = str(month or "").strip()[:7]
+        by_zone: dict[int, dict[str, object]] = {}
+        for row in zone_rows:
+            zone_id = _coerce_int(row.get("zone_id"))
+            if zone_id <= 0:
+                continue
+            by_zone[zone_id] = {
+                "site_id": _coerce_int(row.get("site_id")),
+                "site_name": _text(row.get("site_name") or row.get("siteName")),
+                "media_quality": _text(row.get("media_quality")),
+            }
+        updated = 0
+        matched_zones = 0
+        for zone_id, row in by_zone.items():
+            changed = conn.execute(
+                """
+                UPDATE monthly_report_rows
+                SET site_id = ?,
+                    site_name = ?,
+                    media_quality = ?,
+                    updated_at = ?
+                WHERE month = ?
+                  AND zone_id = ?
+                """,
+                (
+                    int(row["site_id"] or 0),
+                    str(row["site_name"] or ""),
+                    str(row["media_quality"] or ""),
+                    now,
+                    normalized_month,
+                    int(zone_id),
+                ),
+            ).rowcount
+            if changed:
+                matched_zones += 1
+                updated += int(changed or 0)
+        return {
+            "input_zone_count": len(by_zone),
+            "matched_zone_count": matched_zones,
+            "updated_row_count": updated,
+        }
 
     def save_monthly_country_rows(self, conn: sqlite3.Connection, *, run_id: str, rows: list[dict]) -> int:
         self._ensure_monthly_report_tables(conn)
