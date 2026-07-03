@@ -1727,6 +1727,16 @@ class Phase2ServicesTests(unittest.TestCase):
             traffic_creative = charts_snapshot["trafficDaily"]["creative"][0]
             self.assertEqual(traffic_creative["request"], 37.0)
             self.assertAlmostEqual(float(traffic_creative["dailyRequest"]), 1.23, places=2)
+            self.assertEqual(traffic_creative["click"], 5.0)
+            self.assertEqual(traffic_creative["advertiser_mu"], 200.5)
+            self.assertAlmostEqual(float(traffic_creative["ctr"]), 5.0, places=4)
+            self.assertAlmostEqual(float(traffic_creative["dspEcpc"]), 40.1, places=4)
+            self.assertEqual(traffic_creative["trafficMetrics"]["request"], 37.0)
+            self.assertEqual(traffic_creative["trafficMetrics"]["impress"], 37.0)
+            self.assertEqual(traffic_creative["performanceMetrics"]["click"], 5.0)
+            self.assertEqual(traffic_creative["performanceMetrics"]["advertiser_mu"], 200.5)
+            self.assertEqual(traffic_creative["metricSources"]["traffic"], "creative_request_pb0")
+            self.assertEqual(traffic_creative["metricSources"]["performance"], "delivery_pb1:創意廣告")
             self.assertLessEqual(traffic_creative["dailyRequest"], charts_snapshot["monthly"][0]["dailyRequest"])
             top_campaign = charts_snapshot["topCampaignsByMonth"]["2026-04"][0]
             self.assertEqual(top_campaign["campaignId"], "C2")
@@ -1749,6 +1759,54 @@ class Phase2ServicesTests(unittest.TestCase):
             self.assertEqual(run_count, 1)
             self.assertEqual(snapshot_count, 2)
             self.assertEqual(zone_group_count, 2)
+
+    def test_monthly_creative_traffic_without_delivery_performance_zeros_performance_family(self) -> None:
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            repo = self._setup_project(root)
+            svc = CanonicalService(repo)
+
+            with repo.connect_monthly_report() as conn:
+                repo.save_monthly_report_rows(
+                    conn,
+                    run_id="run-creative-request-only",
+                    report_kind="ssp_regular_monthly_zone_campaign_size",
+                    start_day="2026-04-01",
+                    end_day="2026-04-30",
+                    report_id=1,
+                    records_total=1,
+                    source="test",
+                    pb=0,
+                    request_payload={},
+                    response_payload={},
+                    sum_row={},
+                    rows=[
+                        {
+                            "source": "test:pb0_creative_request",
+                            "month": "2026-04",
+                            "data_time": "2026-04",
+                            "request": 37,
+                            "impress": 37,
+                            "impress_including_padding": 37,
+                            "click": 9,
+                            "profit": 123,
+                            "advertiser_mu": 456,
+                        }
+                    ],
+                )
+
+            charts_snapshot = svc.build_monthly_charts_snapshot(months=["2026-04"], limit=1)
+            traffic_creative = charts_snapshot["trafficDaily"]["creative"][0]
+            self.assertEqual(traffic_creative["trafficMetrics"]["request"], 37.0)
+            self.assertEqual(traffic_creative["trafficMetrics"]["impress"], 37.0)
+            self.assertEqual(traffic_creative["click"], 0.0)
+            self.assertEqual(traffic_creative["advertiser_mu"], 0.0)
+            self.assertEqual(traffic_creative["ctr"], 0.0)
+            self.assertEqual(traffic_creative["dspEcpc"], 0.0)
+            self.assertEqual(traffic_creative["performanceMetrics"]["click"], 0.0)
+            self.assertEqual(traffic_creative["performanceMetrics"]["advertiser_mu"], 0.0)
+            self.assertEqual(traffic_creative["metricSources"]["traffic"], "creative_request_pb0")
+            self.assertEqual(traffic_creative["metricSources"]["performance"], "")
 
 
 if __name__ == "__main__":

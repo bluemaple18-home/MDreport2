@@ -66,6 +66,19 @@ function metricRate(row: MonthlyChartMetricRow): number {
   return request > 0 ? (n(row.impress) / request) * 100 : 0;
 }
 
+function trafficMetric(row: MonthlyChartMetricRow, key: keyof NonNullable<MonthlyChartMetricRow["trafficMetrics"]>): number {
+  return n(row.trafficMetrics?.[key] ?? row[key]);
+}
+
+function performanceMetric(row: MonthlyChartMetricRow, key: keyof NonNullable<MonthlyChartMetricRow["performanceMetrics"]>): number {
+  return n(row.performanceMetrics?.[key] ?? (row.trafficMetrics ? 0 : row[key]));
+}
+
+function trafficRate(row: MonthlyChartMetricRow): number {
+  const request = trafficMetric(row, "request");
+  return request > 0 ? (trafficMetric(row, "impress") / request) * 100 : 0;
+}
+
 function rowsForMonths<T extends { month?: string }>(rows: T[], months: string[]): T[] {
   const monthSet = new Set(months);
   return rows.filter((row) => monthSet.has(String(row.month || "")));
@@ -1108,7 +1121,7 @@ function DailyIndicatorChart({
     dailyImpress: 0,
     dailyClick: 0,
   });
-  const fillRates = chartRows.map(metricRate);
+  const fillRates = chartRows.map((row) => row.trafficMetrics ? trafficRate(row) : metricRate(row));
   const fillMax = Math.max(4, Math.ceil(Math.max(...fillRates, 1) + 1));
   return (
     <div className="monthly-indicator-layout">
@@ -1117,8 +1130,8 @@ function DailyIndicatorChart({
           title={title}
           months={months}
           bars={[
-            { key: "req", label: "Req", color: BLUE, values: chartRows.map((row) => n(row.dailyRequest)), formatter: formatNumber },
-            { key: "imps", label: "Imps", color: ORANGE, values: chartRows.map((row) => n(row.dailyImpress)), formatter: formatNumber },
+            { key: "req", label: "Req", color: BLUE, values: chartRows.map((row) => trafficMetric(row, "dailyRequest")), formatter: formatNumber },
+            { key: "imps", label: "Imps", color: ORANGE, values: chartRows.map((row) => trafficMetric(row, "dailyImpress")), formatter: formatNumber },
           ]}
           line={{ key: "fillrate", label: "Fillrate", color: YELLOW, values: fillRates, formatter: formatPercent }}
           lineDomain={[0, fillMax]}
@@ -1128,8 +1141,8 @@ function DailyIndicatorChart({
         <ChartDataTable
           months={months}
           rows={[
-            { key: "req", label: "Req", color: BLUE, values: chartRows.map((row) => n(row.dailyRequest)), formatter: formatNumber },
-            { key: "imps", label: "Imps", color: ORANGE, values: chartRows.map((row) => n(row.dailyImpress)), formatter: formatNumber },
+            { key: "req", label: "Req", color: BLUE, values: chartRows.map((row) => trafficMetric(row, "dailyRequest")), formatter: formatNumber },
+            { key: "imps", label: "Imps", color: ORANGE, values: chartRows.map((row) => trafficMetric(row, "dailyImpress")), formatter: formatNumber },
             { key: "fillrate", label: "Fillrate", color: YELLOW, values: fillRates, formatter: formatPercent },
           ]}
         />
@@ -1145,11 +1158,11 @@ function DailyIndicatorChart({
           <tbody>
             <tr>
               <th>CPC</th>
-              {chartRows.map((row) => <td key={row.month}>{formatAmount(row.dspEcpc)}</td>)}
+              {chartRows.map((row) => <td key={row.month}>{formatAmount(performanceMetric(row, "dspEcpc"))}</td>)}
             </tr>
             <tr>
               <th>CTR</th>
-              {chartRows.map((row) => <td key={row.month}>{formatPercent(row.ctr)}</td>)}
+              {chartRows.map((row) => <td key={row.month}>{formatPercent(performanceMetric(row, "ctr"))}</td>)}
             </tr>
           </tbody>
         </table>

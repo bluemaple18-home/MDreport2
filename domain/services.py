@@ -3275,8 +3275,51 @@ class CanonicalService:
                 for item in sorted(by_campaign.values(), key=lambda item: float(item.get("advertiser_mu") or 0.0), reverse=True)[:top_limit]
             ]
             creative = next((item for item in format_rows if str(item.get("adFormat") or "") == "創意廣告"), None)
+            creative_traffic["trafficMetrics"] = {
+                key: creative_traffic.get(key, 0.0)
+                for key in (
+                    "request",
+                    "impress",
+                    "dailyRequest",
+                    "dailyImpress",
+                )
+            }
+            performance_source = creative or {}
             if creative:
                 creative_daily_rows.append(dict(creative))
+            for key in (
+                "click",
+                "profit",
+                "advertiser_mu",
+                "grossProfit",
+                "mediaCostRate",
+                "ctr",
+                "dspEcpm",
+                "dspEcpc",
+                "dailyInvestment",
+                "dailyClick",
+            ):
+                creative_traffic[key] = performance_source.get(key, 0.0)
+            creative_traffic["performanceMetrics"] = {
+                key: performance_source.get(key, 0.0)
+                for key in (
+                    "click",
+                    "profit",
+                    "advertiser_mu",
+                    "grossProfit",
+                    "mediaCostRate",
+                    "ctr",
+                    "dspEcpm",
+                    "dspEcpc",
+                    "dailyInvestment",
+                    "dailyClick",
+                )
+            }
+            creative_traffic["performanceAdFormat"] = "創意廣告" if creative else ""
+            creative_traffic["metricSources"] = {
+                "traffic": "creative_request_pb0",
+                "performance": "delivery_pb1:創意廣告" if creative else "",
+            }
             creative_traffic_rows.append(dict(creative_traffic))
 
         format_names = sorted({str(item.get("adFormat") or "") for rows in ad_formats_by_month.values() for item in rows})

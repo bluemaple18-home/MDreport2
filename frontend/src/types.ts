@@ -214,6 +214,26 @@ export type MonthlyP4Snapshot = {
   note: string;
 };
 
+export type MonthlyTrafficMetricFamily = Partial<{
+  request: number;
+  impress: number;
+  dailyRequest: number;
+  dailyImpress: number;
+}>;
+
+export type MonthlyPerformanceMetricFamily = Partial<{
+  click: number;
+  profit: number;
+  advertiser_mu: number;
+  grossProfit: number;
+  mediaCostRate: number;
+  ctr: number;
+  dspEcpm: number;
+  dspEcpc: number;
+  dailyInvestment: number;
+  dailyClick: number;
+}>;
+
 export type MonthlyChartMetricRow = {
   month: string;
   startDay?: string;
@@ -242,6 +262,13 @@ export type MonthlyChartMetricRow = {
   zoneName?: string;
   campaignId?: string;
   campaignName?: string;
+  performanceAdFormat?: string;
+  metricSources?: {
+    traffic?: string;
+    performance?: string;
+  };
+  trafficMetrics?: MonthlyTrafficMetricFamily;
+  performanceMetrics?: MonthlyPerformanceMetricFamily;
 };
 
 export type MonthlyNetworkUsageRow = {
