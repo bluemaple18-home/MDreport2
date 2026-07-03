@@ -1,0 +1,11 @@
+﻿month,month_label,metric,metric_label,general_media,general_media_raw,general_excluded_group_id,general_excluded_group_name,general_excluded_zone_count,general_excluded_amount,general_share_pct,known_media,known_share_pct,source,field
+2026-06,Jun,request,請求數,1003102920,1665768744,117,子聯播網,156,662665824,88,137099113,12,ssp3_api:pb0_request,request_including_padding
+2026-06,Jun,impression,曝光數,127464861,170446130,117,子聯播網,156,42981269,81,30657633,19,ssp3_api,impress_excluding_padding
+2026-05,May,request,請求數,1080667208,1852807728,117,子聯播網,156,772140520,87,154486327,13,ssp3_api:pb0_request,request_including_padding
+2026-05,May,impression,曝光數,129640044,232028443,117,子聯播網,156,102388399,81,30133583,19,ssp3_api,impress_excluding_padding
+2026-04,Apr,request,請求數,1077921080,1787211982,117,子聯播網,156,709290902,90,124978659,10,ssp3_api:pb0_request,request_including_padding
+2026-04,Apr,impression,曝光數,127267294,182857225,117,子聯播網,156,55589931,83,25483592,17,ssp3_api,impress_excluding_padding
+2026-03,Mar,request,請求數,983632045,1698276698,117,子聯播網,156,714644653,89,125991420,11,ssp3_api:pb0_request,request_including_padding
+2026-03,Mar,impression,曝光數,152338278,205017160,117,子聯播網,156,52678882,85,26152930,15,ssp3_api,impress_excluding_padding
+2026-02,Feb,request,請求數,921000044,1538255640,117,子聯播網,156,617255596,89,113239518,11,ssp3_api:pb0_request,request_including_padding
+2026-02,Feb,impression,曝光數,120280124,154646578,117,子聯播網,156,34366454,79,32273792,21,ssp3_api,impress_excluding_padding
