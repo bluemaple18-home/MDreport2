@@ -374,8 +374,8 @@
 
       .card {
         display: grid;
-        grid-template-columns: 150px minmax(0, 1fr);
-        min-height: 248px;
+        grid-template-columns: 200px minmax(0, 1fr);
+        min-height: 352px;
         border: 1px solid var(--line);
         border-radius: 8px;
         background: var(--panel);
@@ -387,23 +387,24 @@
         display: flex;
         align-items: center;
         justify-content: center;
-        min-height: 248px;
-        background:
-          radial-gradient(circle at 50% 18%, #38434a 0%, transparent 42%),
-          #20282d;
-        padding: 12px;
+        min-height: 352px;
+        background: var(--panel);
+        padding: 0;
       }
 
       .media img {
         display: block;
-        width: min(100%, 112px);
-        max-height: 224px;
+        width: auto;
+        height: 352px;
+        max-width: 100%;
+        max-height: 352px;
         object-fit: contain;
-        border-radius: 6px;
+        border-radius: 4px;
       }
 
       .media.desktop img {
-        width: min(100%, 132px);
+        width: min(100%, 200px);
+        height: auto;
       }
 
       .media-placeholder {
