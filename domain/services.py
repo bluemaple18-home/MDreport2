@@ -3111,6 +3111,7 @@ class CanonicalService:
         for month_text in month_keys:
             rows = self.repo.read_monthly_report_rows(month=month_text)
             monthly = empty_month(month_text)
+            monthly_performance = empty_month(month_text)
             child_network = empty_month(month_text)
             creative_traffic = empty_month(month_text)
             tw_country = empty_month(month_text)
@@ -3145,6 +3146,8 @@ class CanonicalService:
                     continue
                 zone_id = int(row.get("zone_id") or 0)
                 add_metric(monthly, row, include_padding_impress=True)
+                if not _is_monthly_request_summary_row(row):
+                    add_metric(monthly_performance, row)
                 if zone_id in child_zone_ids:
                     add_metric(child_network, row, include_padding_impress=True)
                 fmt_key = _monthly_report_row_ad_format(row) or "未分類"
@@ -3207,6 +3210,44 @@ class CanonicalService:
 
             days = int(monthly["days"])
             monthly = enrich(monthly, days)
+            monthly_performance = enrich(monthly_performance, days)
+            monthly["trafficMetrics"] = {
+                key: monthly.get(key, 0.0)
+                for key in (
+                    "request",
+                    "impress",
+                    "dailyRequest",
+                    "dailyImpress",
+                )
+            }
+            for key in (
+                "click",
+                "advertiser_mu",
+                "ctr",
+                "dspEcpm",
+                "dspEcpc",
+                "dailyInvestment",
+                "dailyClick",
+            ):
+                monthly[key] = monthly_performance.get(key, 0.0)
+            monthly["performanceMetrics"] = {
+                key: monthly_performance.get(key, 0.0)
+                for key in (
+                    "click",
+                    "profit",
+                    "advertiser_mu",
+                    "grossProfit",
+                    "ctr",
+                    "dspEcpm",
+                    "dspEcpc",
+                    "dailyInvestment",
+                    "dailyClick",
+                )
+            }
+            monthly["metricSources"] = {
+                "traffic": "request_pb0",
+                "performance": "delivery_pb1",
+            }
             child_network = enrich(child_network, days)
             creative_traffic = enrich(creative_traffic, days)
             tw_country = enrich(tw_country, days)

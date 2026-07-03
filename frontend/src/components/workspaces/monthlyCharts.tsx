@@ -1322,7 +1322,7 @@ export function MonthlyChartsWorkspace({ snapshot, busy }: Props) {
             <span><b>{formatAmount(latest?.mediaCostInvestment || 0)}</b>最新月總投資</span>
             <span><b>{formatAmount(latest?.profit || 0)}</b>最新月媒體成本</span>
             <span><b>{formatNumber(totalRequest)}</b>{selectedMonthLabel}總請求</span>
-            <span><b>{formatPercent(latest?.ctr || 0)}</b>最新月 CTR</span>
+            <span><b>{formatPercent(latest ? performanceMetric(latest, "ctr") : 0)}</b>最新月 CTR</span>
           </div>
 
           <AssetGroup

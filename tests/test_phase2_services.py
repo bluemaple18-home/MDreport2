@@ -1715,10 +1715,19 @@ class Phase2ServicesTests(unittest.TestCase):
             self.assertEqual(zone_group["matched_zone_count"], 1)
 
             charts_snapshot = svc.build_monthly_charts_snapshot(months=["2026-04"], limit=1)
+            monthly_metric = charts_snapshot["monthly"][0]
             self.assertEqual(charts_snapshot["networkGroup"]["zoneCount"], 2)
-            self.assertEqual(charts_snapshot["monthly"][0]["impress"], 370.0)
-            self.assertEqual(charts_snapshot["monthly"][0]["request"], 300.0)
-            self.assertAlmostEqual(float(charts_snapshot["monthly"][0]["dailyImpress"]), 12.33, places=2)
+            self.assertEqual(monthly_metric["impress"], 370.0)
+            self.assertEqual(monthly_metric["request"], 300.0)
+            self.assertAlmostEqual(float(monthly_metric["dailyImpress"]), 12.33, places=2)
+            self.assertEqual(monthly_metric["trafficMetrics"]["request"], 300.0)
+            self.assertEqual(monthly_metric["trafficMetrics"]["impress"], 370.0)
+            self.assertEqual(monthly_metric["performanceMetrics"]["click"], 15.0)
+            self.assertEqual(monthly_metric["performanceMetrics"]["advertiser_mu"], 701.0)
+            self.assertAlmostEqual(float(monthly_metric["performanceMetrics"]["ctr"]), 5.0, places=4)
+            self.assertAlmostEqual(float(monthly_metric["ctr"]), 5.0, places=4)
+            self.assertEqual(monthly_metric["metricSources"]["traffic"], "request_pb0")
+            self.assertEqual(monthly_metric["metricSources"]["performance"], "delivery_pb1")
             self.assertEqual(len(charts_snapshot["networkUsage"]), 1)
             network_usage = charts_snapshot["networkUsage"][0]
             self.assertEqual(network_usage["child"]["request"], 90.0)
