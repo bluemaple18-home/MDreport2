@@ -216,6 +216,23 @@ def _build_parser() -> argparse.ArgumentParser:
     fetch_monthly_ssp_p.add_argument("--service-id", type=int, default=None)
     fetch_monthly_ssp_p.add_argument("--source-name", default=None)
     fetch_monthly_ssp_p.add_argument("--timeout-seconds", type=int, default=None)
+    backfill_monthly_media_p = sub.add_parser(
+        "backfill-monthly-media-quality",
+        help="Backfill monthly_report_rows site/media_quality by month+zone_id without changing metrics",
+    )
+    backfill_monthly_media_p.add_argument("--month", default=None, help="Target month (YYYY-MM)")
+    backfill_monthly_media_p.add_argument("--date", default=None, help="Single fetch date (YYYY-MM-DD)")
+    backfill_monthly_media_p.add_argument("--start-day", default=None, help="Fetch range start date (YYYY-MM-DD)")
+    backfill_monthly_media_p.add_argument("--end-day", default=None, help="Fetch range end date (YYYY-MM-DD)")
+    backfill_monthly_media_p.add_argument("--pb", type=int, default=0)
+    backfill_monthly_media_p.add_argument("--email", default=None)
+    backfill_monthly_media_p.add_argument("--password", default=None)
+    backfill_monthly_media_p.add_argument("--scope-check-url", default=None)
+    backfill_monthly_media_p.add_argument("--api-base-url", default=None)
+    backfill_monthly_media_p.add_argument("--auth-decrypt-key", default=None)
+    backfill_monthly_media_p.add_argument("--service-id", type=int, default=None)
+    backfill_monthly_media_p.add_argument("--source-name", default=None)
+    backfill_monthly_media_p.add_argument("--timeout-seconds", type=int, default=None)
     monthly_media_cost_p = sub.add_parser(
         "monthly-media-cost-analysis",
         help="Build media cost analysis snapshot from data/monthly_report.sqlite",
@@ -441,6 +458,37 @@ def run_cli(argv: list[str] | None = None) -> int:
             )
             return _ok(
                 svc.fetch_monthly_report_ssp_regular_api(
+                    start_day=start_day,
+                    end_day=end_day,
+                    pb=args.pb,
+                    email=args.email,
+                    password=args.password,
+                    scope_check_url=args.scope_check_url,
+                    api_base_url=args.api_base_url,
+                    auth_decrypt_key=args.auth_decrypt_key,
+                    service_id=args.service_id,
+                    source_name=args.source_name,
+                    timeout_seconds=args.timeout_seconds,
+                )
+            )
+        if args.command == "backfill-monthly-media-quality":
+            bootstrap_init(root, manifest_rel, args.env)
+            svc = _service(root, manifest_rel, args.env)
+            if args.month:
+                month_text = str(args.month).strip()
+                start_day = f"{month_text}-01"
+                from calendar import monthrange
+
+                year, month = [int(part) for part in month_text.split("-", 1)]
+                end_day = f"{year:04d}-{month:02d}-{monthrange(year, month)[1]:02d}"
+            else:
+                start_day, end_day = _resolve_fetch_range(
+                    single_date=args.date,
+                    start_day=args.start_day,
+                    end_day=args.end_day,
+                )
+            return _ok(
+                svc.backfill_monthly_report_zone_media_quality(
                     start_day=start_day,
                     end_day=end_day,
                     pb=args.pb,

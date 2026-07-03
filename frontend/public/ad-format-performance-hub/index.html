@@ -334,8 +334,9 @@
 
       .section-head {
         display: flex;
-        align-items: baseline;
+        align-items: flex-start;
         justify-content: space-between;
+        gap: 14px;
         border-bottom: 1px solid var(--line);
         padding: 0 0 10px;
         margin-bottom: 12px;
@@ -353,6 +354,107 @@
         min-width: 0;
       }
 
+      .section-title-wrap {
+        display: grid;
+        gap: 5px;
+        min-width: 0;
+      }
+
+      .famous-sites {
+        margin: 0;
+        color: #425966;
+        font-size: 13px;
+        font-weight: 700;
+        line-height: 1.45;
+        overflow-wrap: anywhere;
+      }
+
+      details.famous-sites {
+        max-width: min(1120px, 100%);
+      }
+
+      .famous-sites summary {
+        display: grid;
+        grid-template-columns: minmax(0, 1fr) auto;
+        align-items: start;
+        gap: 8px;
+        cursor: pointer;
+        list-style: none;
+        border-radius: 6px;
+      }
+
+      .famous-sites summary::-webkit-details-marker {
+        display: none;
+      }
+
+      .famous-sites summary:focus-visible {
+        outline: 2px solid color-mix(in srgb, var(--accent) 42%, transparent);
+        outline-offset: 3px;
+      }
+
+      .section-head .famous-sites span {
+        white-space: normal;
+      }
+
+      .famous-sites strong {
+        color: #1f2a30;
+        font-weight: 900;
+      }
+
+      .famous-sites-preview {
+        display: -webkit-box;
+        overflow: hidden;
+        -webkit-box-orient: vertical;
+        -webkit-line-clamp: 2;
+      }
+
+      .famous-sites-total {
+        color: #6b7f89;
+        margin-left: 4px;
+      }
+
+      .famous-sites[open] .famous-sites-summary {
+        display: none;
+      }
+
+      .famous-sites[open] .famous-sites-total {
+        margin-left: 0;
+      }
+
+      .info-disclosure-toggle {
+        display: inline-grid;
+        place-items: center;
+        width: 18px;
+        height: 18px;
+        color: #6b7f89;
+        transition: color 0.15s ease;
+      }
+
+      .info-disclosure-toggle::before {
+        width: 6px;
+        height: 6px;
+        border-right: 2px solid currentColor;
+        border-bottom: 2px solid currentColor;
+        transform: rotate(45deg) translateY(-1px);
+        transition: transform 0.15s ease;
+        content: "";
+      }
+
+      .famous-sites summary:hover .info-disclosure-toggle {
+        color: #314852;
+      }
+
+      .famous-sites[open] .info-disclosure-toggle::before {
+        transform: rotate(225deg) translateY(-1px);
+      }
+
+      .famous-sites-full {
+        display: block;
+        color: #425966;
+        font-weight: 700;
+        margin-top: 6px;
+      }
+
       .material-spec {
         color: var(--muted);
         font-size: 13px;
@@ -364,6 +466,7 @@
         color: #6b7f89;
         font-size: 13px;
         font-weight: 700;
+        white-space: nowrap;
       }
 
       .grid {
@@ -374,8 +477,8 @@
 
       .card {
         display: grid;
-        grid-template-columns: 150px minmax(0, 1fr);
-        min-height: 248px;
+        grid-template-columns: 200px minmax(0, 1fr);
+        min-height: 352px;
         border: 1px solid var(--line);
         border-radius: 8px;
         background: var(--panel);
@@ -387,23 +490,24 @@
         display: flex;
         align-items: center;
         justify-content: center;
-        min-height: 248px;
-        background:
-          radial-gradient(circle at 50% 18%, #38434a 0%, transparent 42%),
-          #20282d;
-        padding: 12px;
+        min-height: 352px;
+        background: var(--panel);
+        padding: 0;
       }
 
       .media img {
         display: block;
-        width: min(100%, 112px);
-        max-height: 224px;
+        width: auto;
+        height: 352px;
+        max-width: 100%;
+        max-height: 352px;
         object-fit: contain;
-        border-radius: 6px;
+        border-radius: 4px;
       }
 
       .media.desktop img {
-        width: min(100%, 132px);
+        width: min(100%, 200px);
+        height: auto;
       }
 
       .media-placeholder {
@@ -686,6 +790,15 @@
           gap: 3px;
         }
 
+        .famous-sites {
+          font-size: 12px;
+        }
+
+        .info-disclosure-toggle {
+          width: 16px;
+          height: 16px;
+        }
+
         .material-spec {
           font-size: 12px;
           white-space: normal;
@@ -940,8 +1053,11 @@
 
       function categoryMaterialSpec(value) {
         const type = normalizeType(value);
+        if (type === "文中300x250") return "素材尺寸：300x250 or 300x250+900x1600";
+        if (type === "文中320x480") return "素材尺寸：900x1600 or 320x480";
         if (type === "置底-非展開") return "素材尺寸：640x360";
         if (type === "置底-展開" || type === "桌機置底-展開") return "素材尺寸：640x360 + 900x1600";
+        if (type === "蓋板" || type === "創意-蓋版") return "素材尺寸：900x1600";
         return "";
       }
 
@@ -1172,6 +1288,51 @@
           return displayFormatPerformanceForItem(item);
         }
         return performanceMap.byNid?.[String(baseItem.nid)] || null;
+      }
+
+      function famousSitesForItem(item) {
+        const performance = performanceForItem(item) || {};
+        return (performance.famousSites || [])
+          .map((site) => String(site || "").trim())
+          .filter(Boolean);
+      }
+
+      function famousSitesForSection(items) {
+        if (activeMainType !== "創意型") return [];
+        const seen = new Set();
+        const sites = [];
+        for (const item of items) {
+          for (const site of famousSitesForItem(item)) {
+            if (seen.has(site)) continue;
+            seen.add(site);
+            sites.push(site);
+          }
+        }
+        return sites;
+      }
+
+      function renderFamousSitesLine(items) {
+        if (activeMainType !== "創意型") return "";
+        const sites = famousSitesForSection(items);
+        if (!sites.length) {
+          return `<p class="famous-sites"><strong>可投放的知名網站：</strong>尚無知名媒體資料</p>`;
+        }
+        const collapsedCount = 8;
+        const visibleSites = sites.slice(0, collapsedCount);
+        const summaryText = visibleSites.join("、");
+        if (sites.length <= collapsedCount) {
+          return `<p class="famous-sites"><strong>可投放的知名網站：</strong>${escapeHtml(summaryText)}</p>`;
+        }
+        const fullText = sites.join("、");
+        return `
+          <details class="famous-sites">
+            <summary aria-label="展開或收合可投放的知名網站" title="展開或收合完整網站清單">
+              <span class="famous-sites-preview"><strong>可投放的知名網站：</strong><span class="famous-sites-summary">${escapeHtml(summaryText)}</span><span class="famous-sites-total">共 ${sites.length} 個網站</span></span>
+              <span class="info-disclosure-toggle" aria-hidden="true"></span>
+            </summary>
+            <span class="famous-sites-full">${escapeHtml(fullText)}</span>
+          </details>
+        `;
       }
 
       function displayAdFormatForItem(item) {
@@ -1642,9 +1803,12 @@
         content.innerHTML = grouped.map(({ type, items }) => `
           <section class="section">
             <header class="section-head">
-              <div class="section-title">
-                <h2>${escapeHtml(displayCategory(type))}</h2>
-                ${categoryMaterialSpec(type) ? `<span class="material-spec">${escapeHtml(categoryMaterialSpec(type))}</span>` : ""}
+              <div class="section-title-wrap">
+                <div class="section-title">
+                  <h2>${escapeHtml(displayCategory(type))}</h2>
+                  ${categoryMaterialSpec(type) ? `<span class="material-spec">${escapeHtml(categoryMaterialSpec(type))}</span>` : ""}
+                </div>
+                ${renderFamousSitesLine(items)}
               </div>
               <span>${items.length} 項</span>
             </header>

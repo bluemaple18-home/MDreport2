@@ -50,6 +50,7 @@ SSP_REPORT_DIMENSIONS = [
     {"id": "supplier_id", "name": "供應商"},
     {"id": "site_id", "name": "網站"},
     {"id": "zone_id", "name": "版位"},
+    {"id": "media_quality", "name": "媒體質量"},
 ]
 
 SSP_AD_GROUP_REPORT_DIMENSIONS = [
@@ -59,15 +60,26 @@ SSP_AD_GROUP_REPORT_DIMENSIONS = [
 
 SSP_MONTHLY_ZONE_CAMPAIGN_SIZE_DIMENSIONS = [
     {"id": "data_time", "name": "時間"},
+    {"id": "site_id", "name": "網站"},
     {"id": "zone_id", "name": "版位"},
     {"id": "campaign_id", "name": "訂單"},
     {"id": "creative_size_id", "name": "素材尺寸"},
+    {"id": "media_quality", "name": "媒體質量"},
 ]
 
 SSP_MONTHLY_ZONE_SIZE_DIMENSIONS = [
     {"id": "data_time", "name": "時間"},
+    {"id": "site_id", "name": "網站"},
     {"id": "zone_id", "name": "版位"},
     {"id": "creative_size_id", "name": "素材尺寸"},
+    {"id": "media_quality", "name": "媒體質量"},
+]
+
+SSP_MONTHLY_ZONE_MEDIA_QUALITY_DIMENSIONS = [
+    {"id": "data_time", "name": "時間"},
+    {"id": "site_id", "name": "網站"},
+    {"id": "zone_id", "name": "版位"},
+    {"id": "media_quality", "name": "媒體質量"},
 ]
 
 SSP_MONTHLY_CREATIVE_REQUEST_SIZE_IDS = (
@@ -1030,6 +1042,7 @@ def normalize_ssp_report_rows(rows: list[dict[str, object]], *, source_name: str
                 "supplier_name": _strip_text(row.get("supplierName")),
                 "site_id": _coerce_int(row.get("site_id")),
                 "site_name": _strip_text(row.get("siteName")),
+                "media_quality": _strip_text(row.get("media_quality")),
             }
         )
     return normalized
@@ -1095,11 +1108,14 @@ def normalize_ssp_monthly_zone_campaign_size_rows(
                 "source": source_name,
                 "month": month_text,
                 "data_time": _strip_text(row.get("data_time")),
+                "site_id": _coerce_int(row.get("site_id")),
+                "site_name": _strip_text(row.get("siteName")),
                 "zone_id": _coerce_int(row.get("zone_id")),
                 "zone_name": _strip_text(row.get("zoneName")),
                 "campaign_id": _strip_text(row.get("campaign_id")),
                 "campaign_name": _strip_text(row.get("campaignName")),
                 "creative_size_id": _strip_text(row.get("creative_size_id")),
+                "media_quality": _strip_text(row.get("media_quality")),
                 "request": request,
                 "impress": impress,
                 "active_view": _coerce_float(row.get("active_view")),

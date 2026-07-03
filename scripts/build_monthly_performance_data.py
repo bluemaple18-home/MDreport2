@@ -47,6 +47,30 @@ def _add_row(group: dict[str, Any], row: sqlite3.Row) -> None:
     group["rows"] += 1
 
 
+def _add_famous_site(site_groups: dict[str, set[str]], size_id: str, row: sqlite3.Row) -> None:
+    if text(row["media_quality"]) != "知名媒體":
+        return
+    site_name = text(row["site_name"])
+    if not site_name:
+        return
+    site_groups.setdefault(size_id, set()).add(site_name)
+
+
+def _famous_sites_for_size_ids(
+    by_size_site: dict[str, set[str]],
+    size_ids: list[str],
+    *,
+    limit: int | None = None,
+) -> list[str]:
+    sites: set[str] = set()
+    for size_id in size_ids:
+        sites.update(by_size_site.get(size_id, set()))
+    sorted_sites = sorted(sites)
+    if limit is None:
+        return sorted_sites
+    return sorted_sites[:limit]
+
+
 def _finalize(group: dict[str, Any]) -> dict[str, Any]:
     values = metric(float(group["impressions"]), float(group["clicks"]), float(group["dspAmount"]))
     return {
@@ -79,9 +103,16 @@ def build_monthly_performance_payload(
     conn = sqlite3.connect(str(monthly_db))
     conn.row_factory = sqlite3.Row
     try:
+        columns = {
+            str(row[1] or "")
+            for row in conn.execute("PRAGMA table_info(monthly_report_rows)").fetchall()
+            if row
+        }
+        site_select = "site_name" if "site_name" in columns else "'' AS site_name"
+        media_quality_select = "media_quality" if "media_quality" in columns else "'' AS media_quality"
         rows = conn.execute(
-            """
-            SELECT *
+            f"""
+            SELECT *, {site_select}, {media_quality_select}
             FROM monthly_report_rows
             WHERE month BETWEEN ? AND ?
               AND creative_size_id != ''
@@ -103,6 +134,7 @@ def build_monthly_performance_payload(
         conn.close()
 
     by_size_month: dict[tuple[str, str], dict[str, Any]] = {}
+    by_size_site_latest: dict[str, set[str]] = {}
     for row in rows:
         month = text(row["month"])
         size_id = _size_id(row["creative_size_id"])
@@ -111,12 +143,17 @@ def build_monthly_performance_payload(
         months.append(month)
         group = by_size_month.setdefault((size_id, month), _empty_group(month))
         _add_row(group, row)
+        if month == history_end_day[:7]:
+            _add_famous_site(by_size_site_latest, size_id, row)
 
     month_keys = sorted(set(months))
     latest_month = month_keys[-1] if month_keys else history_end_day[:7]
 
     by_size_id = {
-        size_id: _finalize(group)
+        size_id: {
+            **_finalize(group),
+            "famousSites": _famous_sites_for_size_ids(by_size_site_latest, [size_id]),
+        }
         for (size_id, month), group in by_size_month.items()
         if month == latest_month
     }
@@ -153,6 +190,7 @@ def build_monthly_performance_payload(
             continue
         latest = dict(history[-1])
         latest["monthlyHistory"] = history
+        latest["famousSites"] = _famous_sites_for_size_ids(by_size_site_latest, size_ids)
         by_nid[nid] = latest
 
     payload: dict[str, Any] = {
@@ -178,9 +216,19 @@ def build_monthly_performance_payload(
     return payload
 
 
-def write_outputs(payload: dict[str, Any], out_json: Path) -> None:
+def write_outputs(payload: dict[str, Any], out_json: Path, standalone_js: Path | None = None) -> None:
     out_json.parent.mkdir(parents=True, exist_ok=True)
     out_json.write_text(json.dumps(payload, ensure_ascii=False, separators=(",", ":")) + "\n", encoding="utf-8")
+    if standalone_js is None:
+        return
+    standalone_payload = _load_standalone_payload(standalone_js)
+    standalone_payload["performanceMap"] = payload
+    standalone_js.write_text(
+        "window.MULTIFORCE_STANDALONE_DATA = "
+        + json.dumps(standalone_payload, ensure_ascii=False, separators=(",", ":"))
+        + ";\n",
+        encoding="utf-8",
+    )
 
 
 def main() -> int:
@@ -208,7 +256,7 @@ def main() -> int:
         history_start_day=history_start_day,
         history_end_day=history_end_day,
     )
-    write_outputs(payload, Path(args.out_json))
+    write_outputs(payload, Path(args.out_json), Path(args.standalone_js))
     print(json.dumps({"status": "ok", "months": payload["months"], "byNid": len(payload["byNid"])}, ensure_ascii=False))
     return 0
 

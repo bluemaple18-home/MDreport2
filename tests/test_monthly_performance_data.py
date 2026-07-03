@@ -35,6 +35,8 @@ class MonthlyPerformanceDataTests(unittest.TestCase):
                       source TEXT,
                       month TEXT,
                       creative_size_id TEXT,
+                      site_name TEXT,
+                      media_quality TEXT,
                       impress REAL,
                       click REAL,
                       advertiser_mu REAL,
@@ -49,14 +51,15 @@ class MonthlyPerformanceDataTests(unittest.TestCase):
                 conn.executemany(
                     """
                     INSERT INTO monthly_report_rows(
-                      source, month, creative_size_id, impress, click, advertiser_mu, impress_excluding_padding
-                    ) VALUES (?, ?, ?, ?, ?, ?, ?)
+                      source, month, creative_size_id, site_name, media_quality, impress, click, advertiser_mu, impress_excluding_padding
+                    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
                     """,
                     [
-                        ("ssp3_api", "2026-04", "內文全屏 (36)", 1000, 10, 50, 900),
-                        ("ssp3_api", "2026-05", "內文全屏 (36)", 2000, 20, 100, 1800),
-                        ("ssp3_api", "2026-06", "內文全屏 (36)", 3000, 30, 150, 2700),
-                        ("ssp3_api:pb0_request", "2026-06", "", 9999, 0, 0, 0),
+                        ("ssp3_api", "2026-04", "內文全屏 (36)", "Plurk_PC", "知名媒體", 1000, 10, 50, 900),
+                        ("ssp3_api", "2026-05", "內文全屏 (36)", "Plurk_PC", "知名媒體", 2000, 20, 100, 1800),
+                        ("ssp3_api", "2026-06", "內文全屏 (36)", "Plurk_PC", "知名媒體", 3000, 30, 150, 2700),
+                        ("ssp3_api", "2026-06", "內文全屏 (36)", "一般網站", "一般媒體", 100, 1, 10, 90),
+                        ("ssp3_api:pb0_request", "2026-06", "", "", "", 9999, 0, 0, 0),
                     ],
                 )
                 conn.commit()
@@ -78,7 +81,8 @@ class MonthlyPerformanceDataTests(unittest.TestCase):
         self.assertEqual(payload["runId"], "run-june")
         item = payload["byNid"]["7"]
         self.assertEqual(item["month"], "2026-06")
-        self.assertEqual(item["impressions"], 2700)
+        self.assertEqual(item["impressions"], 2790)
+        self.assertEqual(item["famousSites"], ["Plurk_PC"])
         self.assertEqual([row["month"] for row in item["monthlyHistory"]], ["2026-04", "2026-05", "2026-06"])
 
 
