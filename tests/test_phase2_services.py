@@ -1775,16 +1775,23 @@ class Phase2ServicesTests(unittest.TestCase):
             self.assertEqual(network_usage["tw"]["dailyImpress"], 1.0)
             self.assertEqual(network_usage["child"]["dailyRequest"], 3.0)
             self.assertEqual(network_usage["main"]["dailyRequest"], 7.0)
+            charts_snapshot_cached = svc.build_monthly_charts_snapshot(months=["2026-04"], limit=1)
+            self.assertEqual(charts_snapshot_cached["cacheFingerprint"], charts_snapshot["cacheFingerprint"])
+            self.assertEqual(charts_snapshot_cached["mediaQualityMix"], charts_snapshot["mediaQualityMix"])
 
             conn = sqlite3.connect(str(repo.monthly_report_db_path))
             try:
                 run_count = conn.execute("SELECT COUNT(1) FROM monthly_report_runs").fetchone()[0]
                 snapshot_count = conn.execute("SELECT COUNT(1) FROM monthly_chart_snapshots").fetchone()[0]
+                chart_cache_count = conn.execute(
+                    "SELECT COUNT(1) FROM monthly_chart_snapshots WHERE chart_key = 'monthly_charts_snapshot'"
+                ).fetchone()[0]
                 zone_group_count = conn.execute("SELECT COUNT(1) FROM monthly_zone_groups WHERE group_id = 117").fetchone()[0]
             finally:
                 conn.close()
             self.assertEqual(run_count, 1)
-            self.assertEqual(snapshot_count, 2)
+            self.assertEqual(snapshot_count, 3)
+            self.assertEqual(chart_cache_count, 1)
             self.assertEqual(zone_group_count, 2)
 
     def test_monthly_creative_traffic_without_delivery_performance_zeros_performance_family(self) -> None:

@@ -3072,6 +3072,15 @@ class CanonicalService:
         child_zone_ids = set(child_group.get("zone_ids") or set())
         child_group_name = str(child_group.get("group_name") or "子聯播網")
         p4_investments = self._monthly_p4_investments_by_month(month_keys)
+        cache_fingerprint = self._monthly_charts_cache_fingerprint(
+            months=month_keys,
+            limit=top_limit,
+            child_group=child_group,
+            p4_investments=p4_investments,
+        )
+        cached = self._read_monthly_charts_cached_snapshot(cache_fingerprint)
+        if cached is not None:
+            return cached
 
         def empty_month(month_text: str) -> dict[str, object]:
             start_day, end_day = _month_date_range(month_text)
@@ -3422,8 +3431,9 @@ class CanonicalService:
                 append_media_quality_mix(metric=metric, values=values)
 
         format_names = sorted({str(item.get("adFormat") or "") for rows in ad_formats_by_month.values() for item in rows})
-        return {
+        snapshot = {
             "source": "monthly_report.sqlite",
+            "cacheFingerprint": cache_fingerprint,
             "months": month_keys,
             "monthly": monthly_rows,
             "adFormats": {
@@ -3449,6 +3459,96 @@ class CanonicalService:
                 "TW 流量使用 SSP country daily report；子聯播網依 monthly_zone_groups group_id=117 對照。",
             ],
         }
+        if month_keys:
+            start_day, _ = _month_date_range(month_keys[0])
+            _, end_day = _month_date_range(month_keys[-1])
+        else:
+            start_day = ""
+            end_day = ""
+        self.repo.save_monthly_chart_snapshot(
+            snapshot_id=f"monthly-charts-{uuid.uuid4().hex}",
+            chart_key="monthly_charts_snapshot",
+            month=month_keys[-1] if month_keys else "",
+            start_day=start_day,
+            end_day=end_day,
+            source_run_id=cache_fingerprint,
+            payload=snapshot,
+        )
+        return snapshot
+
+    def _monthly_charts_cache_fingerprint(
+        self,
+        *,
+        months: list[str],
+        limit: int,
+        child_group: dict[str, object],
+        p4_investments: dict[str, dict[str, object]],
+    ) -> str:
+        if months:
+            placeholders = ",".join("?" for _ in months)
+            where = f"WHERE month IN ({placeholders})"
+            params: list[object] = list(months)
+        else:
+            where = ""
+            params = []
+        with self.repo.connect_monthly_report() as conn:
+            self.repo._ensure_monthly_report_tables(conn)
+            row = conn.execute(
+                f"""
+                SELECT COUNT(1), COALESCE(MAX(updated_at), '')
+                FROM monthly_report_rows
+                {where}
+                """,
+                params,
+            ).fetchone()
+            country_row = conn.execute(
+                f"""
+                SELECT COUNT(1), COALESCE(MAX(updated_at), '')
+                FROM monthly_country_rows
+                {where}
+                """,
+                params,
+            ).fetchone()
+        payload = {
+            "months": months,
+            "limit": int(limit),
+            "monthlyRows": [int(row[0] or 0), str(row[1] or "")] if row else [0, ""],
+            "countryRows": [int(country_row[0] or 0), str(country_row[1] or "")] if country_row else [0, ""],
+            "networkGroup": {
+                "groupId": int(child_group.get("group_id") or 117),
+                "zoneCount": len(child_group.get("zone_ids") or []),
+                "updatedAt": str(child_group.get("updated_at") or ""),
+            },
+            "p4Investments": p4_investments,
+            "schema": 2,
+        }
+        return hashlib.sha256(json.dumps(payload, ensure_ascii=False, sort_keys=True, default=str).encode("utf-8")).hexdigest()
+
+    def _read_monthly_charts_cached_snapshot(self, cache_fingerprint: str) -> dict[str, object] | None:
+        with self.repo.connect_monthly_report() as conn:
+            self.repo._ensure_monthly_report_tables(conn)
+            row = conn.execute(
+                """
+                SELECT payload_json
+                FROM monthly_chart_snapshots
+                WHERE chart_key = 'monthly_charts_snapshot'
+                  AND source_run_id = ?
+                ORDER BY created_at DESC
+                LIMIT 1
+                """,
+                (cache_fingerprint,),
+            ).fetchone()
+        if not row:
+            return None
+        try:
+            payload = json.loads(str(row[0] or "{}"))
+        except json.JSONDecodeError:
+            return None
+        if not isinstance(payload, dict):
+            return None
+        if str(payload.get("cacheFingerprint") or "") != cache_fingerprint:
+            return None
+        return payload
 
     def fetch_ssp_ad_group_api(
         self,
