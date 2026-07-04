@@ -1410,7 +1410,7 @@
         if (mainTypeForItem(item) !== activeMainType) return false;
         const subtype = subtypeForItem(item);
         if (!subtype) return false;
-        if (activeSubType !== "全部" && subtype !== activeSubType) return false;
+        if (activeDetailType !== "全部" && activeSubType !== "全部" && subtype !== activeSubType) return false;
         if (activeDetailType !== "全部" && !hasDisplaySize(item, activeDetailType)) return false;
         if (activeMaterialType === "custom" && !isCustomMaterialItem(item)) return false;
         return true;
@@ -1953,8 +1953,6 @@
         let grouped = [];
         if (activeDetailType !== "全部") {
           grouped = [{ type: activeDetailType, items: visibleItems }];
-        } else if (activeSubType !== "全部") {
-          grouped = [{ type: activeSubType, items: visibleItems }];
         } else {
           const groups = new Map();
           for (const item of visibleItems) {
@@ -1970,7 +1968,7 @@
           return;
         }
         content.innerHTML = grouped.map(({ type, items }) => `
-          <section class="section">
+          <section class="section" data-section-type="${escapeHtml(type)}">
             <header class="section-head">
               <div class="section-title-wrap">
                 <div class="section-title">
@@ -2045,10 +2043,8 @@
         renderContent();
       }
 
-      function scrollToContentTop() {
-        const content = document.getElementById("content");
-        const target = content.querySelector(".section-head") || content;
-        const stickyOffset = [document.querySelector(".toolbar"), document.querySelector(".taxonomy")]
+      function stickyViewportOffset() {
+        return [document.querySelector(".toolbar"), document.querySelector(".taxonomy")]
           .filter(Boolean)
           .reduce((sum, element) => {
             const style = getComputedStyle(element);
@@ -2057,8 +2053,28 @@
             if (rect.bottom <= 0 || rect.top > window.innerHeight) return sum;
             return sum + rect.height;
           }, 0);
+      }
+
+      function scrollToElement(target) {
+        const stickyOffset = stickyViewportOffset();
         const targetTop = window.scrollY + target.getBoundingClientRect().top - stickyOffset - 10;
         window.scrollTo({ top: Math.max(0, targetTop), behavior: "smooth" });
+      }
+
+      function scrollToContentTop() {
+        const content = document.getElementById("content");
+        scrollToElement(content.querySelector(".section-head") || content);
+      }
+
+      function scrollToSection(type) {
+        const content = document.getElementById("content");
+        if (!type || type === "全部") {
+          scrollToContentTop();
+          return;
+        }
+        const section = [...content.querySelectorAll(".section")]
+          .find((candidate) => candidate.dataset.sectionType === type);
+        scrollToElement(section?.querySelector(".section-head") || content.querySelector(".section-head") || content);
       }
 
       function closeFamousSitePopovers(except = null) {
@@ -2137,7 +2153,7 @@
         activeSubType = button.dataset.subType;
         activeDetailType = "全部";
         render();
-        requestAnimationFrame(scrollToContentTop);
+        requestAnimationFrame(() => scrollToSection(activeSubType));
       });
       document.getElementById("detail-typebar").addEventListener("click", (event) => {
         const button = event.target.closest("button[data-detail-type]");
