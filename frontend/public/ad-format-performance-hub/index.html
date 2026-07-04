@@ -2047,12 +2047,17 @@
 
       function scrollToContentTop() {
         const content = document.getElementById("content");
-        const toolbar = document.querySelector(".toolbar");
-        const typebarWrap = document.querySelector(".typebar-wrap");
-        const toolbarOffset = getComputedStyle(toolbar).position === "sticky" ? toolbar.offsetHeight : 0;
-        const typebarOffset = getComputedStyle(typebarWrap).position === "sticky" ? typebarWrap.offsetHeight : 0;
-        const stickyOffset = toolbarOffset + typebarOffset;
-        const targetTop = window.scrollY + content.getBoundingClientRect().top - stickyOffset - 8;
+        const target = content.querySelector(".section-head") || content;
+        const stickyOffset = [document.querySelector(".toolbar"), document.querySelector(".taxonomy")]
+          .filter(Boolean)
+          .reduce((sum, element) => {
+            const style = getComputedStyle(element);
+            if (style.position !== "sticky" && style.position !== "fixed") return sum;
+            const rect = element.getBoundingClientRect();
+            if (rect.bottom <= 0 || rect.top > window.innerHeight) return sum;
+            return sum + rect.height;
+          }, 0);
+        const targetTop = window.scrollY + target.getBoundingClientRect().top - stickyOffset - 10;
         window.scrollTo({ top: Math.max(0, targetTop), behavior: "smooth" });
       }
 
