@@ -1785,7 +1785,10 @@
       function localAssetPath(path) {
         const value = String(path || "");
         if (!value || /^https?:\/\//i.test(value) || value.startsWith("data:")) return value;
-        if (location.pathname.includes("/ad-format-performance-hub/")) {
+        const isHubPath = location.pathname.includes("/ad-format-performance-hub/")
+          || location.pathname.endsWith("/external.html")
+          || location.pathname.endsWith("/internal.html");
+        if (isHubPath) {
           if (value.startsWith("/multiforce-data/")) return `multiforce-data/${value.slice("/multiforce-data/".length)}`;
           if (value.startsWith("/multiforce-gifs/")) return `multiforce-gifs/${value.slice("/multiforce-gifs/".length)}`;
         }
