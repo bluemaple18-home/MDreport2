@@ -1050,22 +1050,24 @@
 
       @media (max-width: 560px) {
         .card {
-          grid-template-columns: 1fr;
+          grid-template-columns: minmax(104px, 34vw) minmax(0, 1fr);
           min-height: 0;
         }
 
         .media {
-          min-height: 260px;
+          min-height: 220px;
         }
 
         .media img,
         .media.desktop img {
-          width: min(100%, 168px);
-          max-height: 248px;
+          width: auto;
+          max-width: 100%;
+          height: auto;
+          max-height: 220px;
         }
 
         .body {
-          padding: 13px;
+          padding: 12px;
         }
 
         .title-row h3 {
