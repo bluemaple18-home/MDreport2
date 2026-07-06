@@ -141,6 +141,7 @@ class MonthlyP4Tests(unittest.TestCase):
                 month="2026-04",
                 inputs={
                     "hb_revenue": 84728,
+                    "external_momo_adjustment": 0,
                     "remaining_traffic_revenue": 141009,
                     "data_monetization_adjustment": 72000,
                 },
@@ -154,6 +155,40 @@ class MonthlyP4Tests(unittest.TestCase):
             self.assertEqual(float(april_after["computed"]["mf_marketing"]), 7500.0)
             self.assertEqual(float(april_after["computed"]["external_io_live_auto"]), 6000.0)
             self.assertGreater(float(april_after["actuals"]["data_fee"]), 72000.0)
+
+    def test_monthly_p4_external_momo_adjustment_adds_to_external_without_data_fee(self) -> None:
+        with tempfile.TemporaryDirectory() as td:
+            repo = self._setup_project(Path(td))
+            svc = CanonicalService(repo)
+            svc.save(
+                workflow="dsp",
+                rows=[
+                    self._row(
+                        分類層級B="外部經銷商",
+                        分類層級C="經銷推廣",
+                        執行金額=1000.0,
+                    )
+                ],
+                template_version="v1",
+                rule_version="v1",
+            )
+            svc.save_monthly_p4_manual_inputs(
+                month="2026-04",
+                inputs={
+                    "hb_revenue": 0,
+                    "external_beiliu_io": 0,
+                    "external_momo_adjustment": 250.0,
+                    "remaining_traffic_revenue": 0,
+                    "data_monetization_adjustment": 0,
+                },
+                template_version="v1",
+                rule_version="v1",
+            )
+
+            snapshot = svc.build_monthly_p4_snapshot(week_start="2026-04-01", week_end="2026-04-30")
+            april = next(item for item in snapshot["monthPayloads"] if item["month"] == "2026-04")
+            self.assertEqual(float(april["actuals"]["external_total"]), 1250.0)
+            self.assertEqual(float(april["actuals"]["data_fee"]), 50.0)
 
     def test_monthly_p4_snapshot_keeps_same_month_different_years_separate(self) -> None:
         with tempfile.TemporaryDirectory() as td:
@@ -452,6 +487,54 @@ class MonthlyP4Tests(unittest.TestCase):
             self.assertEqual(snapshot["metrics"]["p4MfActual"], 3696097.0)
             self.assertAlmostEqual(float(snapshot["metrics"]["mediaCostRate"]), 52.595166, places=4)
 
+    def test_monthly_p4_closed_workbook_overrides_runtime_detail_actuals(self) -> None:
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            repo = self._setup_project(root)
+            svc = CanonicalService(repo)
+            svc.save(
+                workflow="dsp",
+                rows=[self._row(日期時間="2026-04-01", 執行金額=100.0)],
+                template_version="v1",
+                rule_version="v1",
+            )
+            workbook_path = root / "closed-detail.xlsx"
+            wb = Workbook()
+            try:
+                ws = wb.active
+                ws.title = "績效追蹤 p4 5 (j)"
+                ws["I3"] = "Apr"
+                ws["I12"] = 2652683
+                ws["I15"] = 132190
+                ws["I18"] = 826496
+                ws["I21"] = 84728
+                ws["I24"] = 0
+                ws["I27"] = 3696097
+                ws["I31"] = 106275
+                ws["I34"] = 141009
+                ws["I38"] = 247284
+                ws["I5"] = 3943381
+                wb.save(workbook_path)
+            finally:
+                wb.close()
+
+            out = svc.import_monthly_p4_closed_workbook(
+                workbook_path=workbook_path,
+                through_month="2026-04",
+                template_version="v1",
+                rule_version="v1",
+            )
+            self.assertEqual(out["metric_count"], 10)
+
+            snapshot = svc.build_monthly_p4_snapshot(week_start="2026-04-01", week_end="2026-04-30")
+            april = next(item for item in snapshot["monthPayloads"] if item["month"] == "2026-04")
+            self.assertTrue(april["closed"])
+            self.assertEqual(april["source"], "monthly_p4_closed_metrics")
+            self.assertEqual(float(april["actuals"]["mf_marketing"]), 2652683.0)
+            self.assertEqual(float(april["actuals"]["external_total"]), 826496.0)
+            self.assertEqual(float(april["actuals"]["mf_total"]), 3696097.0)
+            self.assertEqual(float(april["actuals"]["product_total"]), 3943381.0)
+
     def test_monthly_charts_use_runtime_p4_before_close_and_closed_after_close(self) -> None:
         with tempfile.TemporaryDirectory() as td:
             root = Path(td)
@@ -468,6 +551,7 @@ class MonthlyP4Tests(unittest.TestCase):
                 inputs={
                     "hb_revenue": 0,
                     "external_beiliu_io": 0,
+                    "external_momo_adjustment": 0,
                     "remaining_traffic_revenue": 0,
                     "data_monetization_adjustment": 0,
                 },
@@ -554,6 +638,7 @@ class MonthlyP4Tests(unittest.TestCase):
                 inputs={
                     "hb_revenue": 0,
                     "external_beiliu_io": 0,
+                    "external_momo_adjustment": 0,
                     "remaining_traffic_revenue": 0,
                     "data_monetization_adjustment": 0,
                 },

@@ -406,10 +406,11 @@ export function MonthlyP4Workspace({ snapshot, busy, onSaveInputs, onUploadTestT
       }
       const externalSelf = Number(month.computed.external_self_operated || 0);
       const marketingIo = Number(month.computed.external_io_live_auto || 0);
+      const externalMomoAdjustment = Number(inputs.external_momo_adjustment || 0);
       const actuals: Record<string, number> = {
         ...month.actuals,
         mf_marketing: Number(month.computed.mf_marketing || 0) + marketingIo,
-        external_total: externalSelf,
+        external_total: externalSelf + externalMomoAdjustment,
         hb_revenue: Number(inputs.hb_revenue || 0),
         external_beiliu_io: Number(inputs.external_beiliu_io || 0),
         remaining_traffic_revenue: Number(inputs.remaining_traffic_revenue || 0),

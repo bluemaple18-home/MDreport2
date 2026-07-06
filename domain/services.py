@@ -62,6 +62,7 @@ TAB4_MONTH_LABELS = [f"{idx + 1}月" for idx in range(MONTH_COUNT)]
 MONTHLY_P4_MANUAL_INPUTS = [
     {"key": "hb_revenue", "label": "串接收入 (HB)"},
     {"key": "external_beiliu_io", "label": "外部經銷商 北流委刊IO"},
+    {"key": "external_momo_adjustment", "label": "外_經銷商 momo補值"},
     {"key": "remaining_traffic_revenue", "label": "剩餘流量變現(無成本)"},
     {"key": "data_monetization_adjustment", "label": "數據變現補值"},
 ]
@@ -114,6 +115,18 @@ MONTHLY_P4_FIXED_ROW_MAP = {
     37: ("other_total", "target"),
     38: ("other_total", "actual"),
     39: ("other_total", "rate"),
+}
+MONTHLY_P4_CLOSED_ACTUAL_KEYS = {
+    "product_total",
+    "mf_marketing",
+    "mf_strategy",
+    "external_total",
+    "hb_revenue",
+    "external_beiliu_io",
+    "mf_total",
+    "data_fee",
+    "remaining_traffic_revenue",
+    "other_total",
 }
 MONTHLY_P4_MONTH_LABELS = {
     "jan": "2026-01", "january": "2026-01", "1月": "2026-01", "01月": "2026-01",
@@ -629,6 +642,40 @@ class CanonicalService:
                 }
         return {"entries": entries, "entryCount": len(entries), "source": "runtime"}
 
+    def _apply_monthly_p4_closed_actuals(
+        self,
+        month_payloads: list[dict[str, object]],
+        closed_metrics_by_month: dict[str, dict[str, dict[str, object]]],
+    ) -> list[dict[str, object]]:
+        out: list[dict[str, object]] = []
+        for payload in month_payloads:
+            month = str(payload.get("month") or "")
+            closed_metrics = closed_metrics_by_month.get(month, {})
+            if not closed_metrics:
+                out.append(payload)
+                continue
+            actuals = dict(payload.get("actuals") if isinstance(payload.get("actuals"), dict) else {})
+            closed_actuals: dict[str, object] = {}
+            for item_key in MONTHLY_P4_CLOSED_ACTUAL_KEYS:
+                metric = closed_metrics.get(f"{item_key}_actual")
+                if not metric:
+                    continue
+                value = float(metric.get("value") or 0.0)
+                actuals[item_key] = value
+                closed_actuals[item_key] = {
+                    "value": value,
+                    "source": str(metric.get("source") or ""),
+                    "sourceFile": str(metric.get("sourceFile") or ""),
+                    "sourceCell": str(metric.get("sourceCell") or ""),
+                }
+            next_payload = dict(payload)
+            next_payload["actuals"] = actuals
+            next_payload["closedActuals"] = closed_actuals
+            next_payload["closed"] = bool(closed_actuals)
+            next_payload["source"] = "monthly_p4_closed_metrics" if closed_actuals else "monthly_p4_runtime"
+            out.append(next_payload)
+        return out
+
     def _apply_monthly_p4_base_snapshot(
         self,
         month_payloads: list[dict[str, object]],
@@ -1026,6 +1073,11 @@ class CanonicalService:
                 manual_inputs = self.repo.read_monthly_p4_manual_inputs_in_tx(conn, payload_months)
                 test_templates = {}
             canonical_rows = self.repo.read_canonical_rows_in_tx(conn, "dsp")
+            closed_metrics_by_month = (
+                self.repo.read_monthly_p4_closed_metrics_in_tx(conn, payload_months)
+                if manual_source != "test"
+                else {}
+            )
 
         computed = self._monthly_p4_computed_amounts(canonical_rows, payload_months)
 
@@ -1040,7 +1092,7 @@ class CanonicalService:
             external_self = float(month_computed.get("external_self_operated", 0.0))
             live_io_actual = float(month_computed.get("external_io_live_auto", 0.0))
             marketing_io_actual = live_io_actual
-            external_total_actual = external_self
+            external_total_actual = external_self + manual(month, "external_momo_adjustment")
             data_fee_actual = external_self * 0.05 + manual(month, "data_monetization_adjustment")
             remaining_actual = manual(month, "remaining_traffic_revenue")
             mf_actuals = {
@@ -1104,6 +1156,8 @@ class CanonicalService:
                 base_snapshot,
                 anchor_month=anchor_month,
             )
+        elif closed_metrics_by_month:
+            month_payloads = self._apply_monthly_p4_closed_actuals(month_payloads, closed_metrics_by_month)
         candidate_snapshot = self._monthly_p4_snapshot_from_payloads(month_payloads)
         answer_snapshot = None
         if isinstance(test_templates.get("check"), dict):
@@ -1218,21 +1272,22 @@ class CanonicalService:
         actuals = payload.get("actuals") if isinstance(payload.get("actuals"), dict) else {}
         targets = payload.get("targets") if isinstance(payload.get("targets"), dict) else {}
         mf_actual = float(actuals.get("mf_total") or 0.0)
-        mf_target = float(targets.get("mf_total") or 0.0)
-        metrics = {
-            "mf_total_actual": {
-                "value": mf_actual,
+        metrics = {}
+        for item_key in MONTHLY_P4_CLOSED_ACTUAL_KEYS:
+            if item_key not in actuals:
+                continue
+            metrics[f"{item_key}_actual"] = {
+                "value": float(actuals.get(item_key) or 0.0),
                 "source": "monthly_p4_close",
                 "sourceFile": "",
                 "sourceCell": "",
                 "payload": {
                     "month": month_text,
-                    "target": mf_target,
+                    "target": float(targets.get(item_key) or 0.0),
                     "template_version": template_version,
                     "rule_version": rule_version,
                 },
             }
-        }
         with self.repo.connect() as conn:
             written = self.repo.replace_monthly_p4_closed_metrics_in_tx(conn, month_text, metrics)
             self.repo.append_audit_event(
@@ -1280,7 +1335,9 @@ class CanonicalService:
         for entry in entries.values():
             if not isinstance(entry, dict):
                 continue
-            if entry.get("itemKey") != "mf_total" or entry.get("metric") != "actual":
+            item_key = str(entry.get("itemKey") or "")
+            metric_name = str(entry.get("metric") or "")
+            if metric_name != "actual" or item_key not in MONTHLY_P4_CLOSED_ACTUAL_KEYS:
                 continue
             month_text = str(entry.get("month") or "")
             if not re.match(r"^\d{4}-\d{2}$", month_text) or month_text > through_text:
@@ -1297,8 +1354,9 @@ class CanonicalService:
                     "rule_version": rule_version,
                 },
             }
-            metrics_by_month.setdefault(month_text, {})["mf_total_actual"] = metric
-            imported.append({"month": month_text, "metricKey": "mf_total_actual", "value": value, "cell": metric["sourceCell"]})
+            metric_key = f"{item_key}_actual"
+            metrics_by_month.setdefault(month_text, {})[metric_key] = metric
+            imported.append({"month": month_text, "metricKey": metric_key, "value": value, "cell": metric["sourceCell"]})
         with self.repo.connect() as conn:
             written = 0
             for month_text, metrics in metrics_by_month.items():
