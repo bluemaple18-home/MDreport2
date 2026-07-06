@@ -820,10 +820,10 @@ class CanonicalService:
         return _normalize_p4_token(" ".join(str(row.get(field) or "") for field in fields))
 
     def _is_monthly_p4_excluded_row(self, row: Mapping[str, object]) -> bool:
-        distributor_token = self._monthly_p4_row_token(row, ("經銷商", "原始經銷商", "最終經銷商", "分類層級D"))
+        distributor_token = self._monthly_p4_row_token(row, ("經銷商", "原始經銷商", "最終經銷商"))
         if "qa經銷商" in distributor_token:
             return True
-        content_token = self._monthly_p4_row_token(row, ("經銷商", "訂單", "素材", "素材樣板", "廣告形式", "原始廣告形式", "分類層級D"))
+        content_token = self._monthly_p4_row_token(row, ("經銷商", "原始經銷商", "最終經銷商", "訂單"))
         return any(keyword in content_token for keyword in MONTHLY_P4_TEST_KEYWORDS)
 
     def _is_monthly_p4_live_io_row(self, row: Mapping[str, object]) -> bool:

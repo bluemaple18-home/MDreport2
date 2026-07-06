@@ -190,6 +190,26 @@ class MonthlyP4Tests(unittest.TestCase):
             self.assertEqual(float(april["actuals"]["external_total"]), 1250.0)
             self.assertEqual(float(april["actuals"]["data_fee"]), 50.0)
 
+    def test_monthly_p4_excludes_test_by_distributor_and_order_only(self) -> None:
+        with tempfile.TemporaryDirectory() as td:
+            repo = self._setup_project(Path(td))
+            svc = CanonicalService(repo)
+            svc.save(
+                workflow="dsp",
+                rows=[
+                    self._row(訂單="正式訂單", 素材="產品測試", 執行金額=100.0),
+                    self._row(訂單="測試訂單", 素材="正式素材", 執行金額=900.0),
+                ],
+                template_version="v1",
+                rule_version="v1",
+            )
+
+            snapshot = svc.build_monthly_p4_snapshot(week_start="2026-04-01", week_end="2026-04-30")
+            april = next(item for item in snapshot["monthPayloads"] if item["month"] == "2026-04")
+
+            self.assertEqual(float(april["computed"]["external_self_operated"]), 100.0)
+            self.assertEqual(float(april["actuals"]["external_total"]), 100.0)
+
     def test_monthly_p4_snapshot_keeps_same_month_different_years_separate(self) -> None:
         with tempfile.TemporaryDirectory() as td:
             repo = self._setup_project(Path(td))
