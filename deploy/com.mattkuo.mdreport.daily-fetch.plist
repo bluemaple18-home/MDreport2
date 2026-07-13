@@ -19,6 +19,10 @@
   <dict>
     <key>MDREPORT_API_CONFIG_PATH</key>
     <string>__MDREPORT_API_CONFIG_PATH__</string>
+    <key>MDREP_FRONTEND_SYNC_INCLUDE_BASELINE</key>
+    <string>1</string>
+    <key>MDREP_FRONTEND_SYNC_SANDBOXES</key>
+    <string>matt WEN Charlotte Nathan</string>
   </dict>
 
   <key>StartCalendarInterval</key>

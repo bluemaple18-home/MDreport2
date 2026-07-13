@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import os
+import plistlib
 import shutil
 import subprocess
 import tempfile
@@ -48,7 +49,7 @@ class DailyFetchScriptTests(unittest.TestCase):
         fake_python.chmod(0o755)
         return td, root
 
-    def _run_script(self, root: Path, *, end_date: str) -> list[str]:
+    def _run_script(self, root: Path, *, end_date: str, extra_env: dict[str, str] | None = None) -> list[str]:
         log_path = root / "calls.log"
         env = os.environ.copy()
         env.update(
@@ -59,6 +60,7 @@ class DailyFetchScriptTests(unittest.TestCase):
                 "MDREP_FRONTEND_SYNC_ENABLED": "1",
             }
         )
+        env.update(extra_env or {})
         result = subprocess.run(
             ["bash", str(root / "scripts" / "fetch_previous_day.sh")],
             cwd=str(root),
@@ -77,6 +79,31 @@ class DailyFetchScriptTests(unittest.TestCase):
 
         self.assertTrue(any("sync_frontend_runtime_db.py" in call for call in calls))
         self.assertFalse(any("fetch-monthly-ssp-api" in call for call in calls))
+
+    def test_configured_sandbox_sync_passes_all_mini_roles_and_baseline(self) -> None:
+        td, root = self._prepare_root()
+        with td:
+            calls = self._run_script(
+                root,
+                end_date="2026-06-29",
+                extra_env={
+                    "MDREP_FRONTEND_SYNC_INCLUDE_BASELINE": "1",
+                    "MDREP_FRONTEND_SYNC_SANDBOXES": "matt WEN Charlotte Nathan",
+                },
+            )
+
+        sync_call = next(call for call in calls if "sync_frontend_runtime_db.py" in call)
+        self.assertIn("--include-baseline", sync_call)
+        for sandbox_id in ("matt", "WEN", "Charlotte", "Nathan"):
+            self.assertIn(f"--sandbox {sandbox_id}", sync_call)
+
+    def test_launchd_config_enables_mini_role_and_baseline_sync(self) -> None:
+        with (ROOT / "deploy" / "com.mattkuo.mdreport.daily-fetch.plist").open("rb") as handle:
+            config = plistlib.load(handle)
+
+        environment = config["EnvironmentVariables"]
+        self.assertEqual(environment["MDREP_FRONTEND_SYNC_INCLUDE_BASELINE"], "1")
+        self.assertEqual(environment["MDREP_FRONTEND_SYNC_SANDBOXES"], "matt WEN Charlotte Nathan")
 
     def test_month_end_runs_monthly_workflow(self) -> None:
         td, root = self._prepare_root()
