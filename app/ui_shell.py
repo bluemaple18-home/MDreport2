@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import argparse
+import gzip
 import hashlib
 import hmac
 import json
@@ -85,6 +86,7 @@ EXTERNAL_AUTH_DEFAULT_DOMAIN = "clickforce.com.tw"
 EXTERNAL_AUTH_CODE_TTL_SECONDS = 600
 EXTERNAL_AUTH_SESSION_TTL_SECONDS = 8 * 60 * 60
 EXTERNAL_AUTH_MAX_ATTEMPTS = 5
+JSON_GZIP_MIN_BYTES = 1024
 _SANDBOX_LOCKS: dict[str, threading.Lock] = {}
 _SANDBOX_LOCKS_GUARD = threading.Lock()
 _EXTERNAL_AUTH_LOCK = threading.Lock()
@@ -711,7 +713,7 @@ def collect_workflow_frame(
                 if main_tab == "ssp_anomaly":
                     field_names = list(repo.workflow_columns("ssp"))
                     with repo.connect() as conn:
-                        rows = repo.read_compact_ssp_anomaly_rows_for_period_in_tx(
+                        rows, ssp_excluding_fact_rows = repo.read_compact_ssp_anomaly_pair_for_period_in_tx(
                             conn,
                             start_day=period_week_start or "",
                             end_day=period_week_end or "",
@@ -719,7 +721,7 @@ def collect_workflow_frame(
                         if not rows and period_week_start and period_week_end:
                             fallback_day = repo.resolve_latest_ssp_raw_day_in_tx(conn)
                             if fallback_day:
-                                rows = repo.read_compact_ssp_anomaly_rows_for_period_in_tx(
+                                rows, ssp_excluding_fact_rows = repo.read_compact_ssp_anomaly_pair_for_period_in_tx(
                                     conn,
                                     start_day=fallback_day,
                                     end_day=fallback_day,
@@ -736,11 +738,6 @@ def collect_workflow_frame(
                                 period_week_start = fallback_day
                                 period_week_end = fallback_day
                         raw_including_row_count = repo.count_ssp_raw_rows_for_period_in_tx(
-                            conn,
-                            start_day=period_week_start or "",
-                            end_day=period_week_end or "",
-                        )
-                        ssp_excluding_fact_rows = repo.read_compact_ssp_anomaly_excluding_rows_for_period_in_tx(
                             conn,
                             start_day=period_week_start or "",
                             end_day=period_week_end or "",
@@ -1640,12 +1637,40 @@ def _frontend_unavailable_page() -> str:
 class UiRequestHandler(BaseHTTPRequestHandler):
     server_version = "MDREPUIShell/0.2.0"
 
+    def _accepts_gzip(self) -> bool:
+        raw = str(self.headers.get("Accept-Encoding") or "")
+        gzip_quality: float | None = None
+        wildcard_quality: float | None = None
+        for item in raw.lower().split(","):
+            encoding, *params = (part.strip() for part in item.split(";"))
+            if encoding not in {"gzip", "*"}:
+                continue
+            quality = 1.0
+            for param in params:
+                if param.startswith("q="):
+                    try:
+                        quality = float(param[2:])
+                    except ValueError:
+                        quality = 0.0
+            if encoding == "gzip":
+                gzip_quality = quality
+            else:
+                wildcard_quality = quality
+        accepted_quality = gzip_quality if gzip_quality is not None else wildcard_quality
+        return accepted_quality is not None and accepted_quality > 0
+
     def _json(self, status: int, payload: dict[str, Any], *, headers: dict[str, str] | None = None) -> None:
         body = json.dumps(payload, ensure_ascii=False).encode("utf-8")
+        use_gzip = len(body) >= JSON_GZIP_MIN_BYTES and self._accepts_gzip()
+        if use_gzip:
+            body = gzip.compress(body, compresslevel=5, mtime=0)
         self.send_response(status)
         for key, value in (headers or {}).items():
             self.send_header(key, value)
         self.send_header("Content-Type", "application/json; charset=utf-8")
+        self.send_header("Vary", "Accept-Encoding")
+        if use_gzip:
+            self.send_header("Content-Encoding", "gzip")
         self.send_header("Content-Length", str(len(body)))
         self.end_headers()
         self.wfile.write(body)

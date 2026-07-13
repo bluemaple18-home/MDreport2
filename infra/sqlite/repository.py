@@ -2758,6 +2758,94 @@ class SQLiteRepository:
         latest = conn.execute("SELECT MAX(date) FROM ssp_raw WHERE date != ''").fetchone()
         return str((latest or [""])[0] or "")
 
+    def read_compact_ssp_anomaly_pair_for_period_in_tx(
+        self,
+        conn: sqlite3.Connection,
+        *,
+        start_day: str,
+        end_day: str,
+    ) -> tuple[list[dict], list[dict]]:
+        self._ensure_ssp_raw_table(conn)
+        self._ensure_ssp_performance_tables(conn)
+        rows = conn.execute(
+            """
+            WITH raw_group AS (
+              SELECT
+                date,
+                COALESCE(NULLIF(TRIM(supplier_name), ''), '未分類供應商') AS supplier_key,
+                COALESCE(NULLIF(TRIM(site_name), ''), NULLIF(TRIM(placement_name), ''), '未命名網站') AS site_key,
+                MIN(source) AS source,
+                MIN(placement_id) AS placement_id,
+                MIN(order_id) AS order_id,
+                MIN(order_name) AS order_name,
+                MIN(supplier_id) AS supplier_id,
+                MIN(site_id) AS site_id,
+                MAX(updated_at) AS updated_at,
+                SUM(request) AS request,
+                SUM(impression) AS impression,
+                SUM(clicks) AS clicks,
+                SUM(revenue) AS revenue,
+                SUM(dsp_amount) AS dsp_amount
+              FROM ssp_raw
+              WHERE date BETWEEN ? AND ?
+              GROUP BY date, supplier_key, site_key
+            ),
+            fact_group AS (
+              SELECT
+                date,
+                COALESCE(NULLIF(TRIM(supplier_name), ''), '未分類供應商') AS supplier_key,
+                COALESCE(NULLIF(TRIM(site_name), ''), NULLIF(TRIM(placement_name), ''), '未命名網站') AS site_key,
+                SUM(impression) AS impression,
+                SUM(clicks) AS clicks,
+                SUM(revenue) AS revenue,
+                SUM(dsp_amount) AS dsp_amount,
+                SUM(active_view) AS active_view,
+                SUM(invalid_click) AS invalid_click,
+                SUM(invalid_impress) AS invalid_impress,
+                SUM(profit) AS profit,
+                SUM(site_mu) AS site_mu,
+                SUM(advertiser_mu) AS advertiser_mu
+              FROM ssp_performance_facts
+              WHERE dataset = 'placement_hourly'
+                AND padding_scope = 'excluding_padding'
+                AND date BETWEEN ? AND ?
+              GROUP BY date, supplier_key, site_key
+            )
+            SELECT
+              raw_group.source, raw_group.date, raw_group.supplier_key, raw_group.site_key,
+              raw_group.placement_id, raw_group.order_id, raw_group.order_name,
+              raw_group.supplier_id, raw_group.site_id, raw_group.updated_at,
+              raw_group.request,
+              raw_group.impression, raw_group.clicks, raw_group.revenue, raw_group.dsp_amount,
+              COALESCE(fact_group.impression, 0.0),
+              COALESCE(fact_group.clicks, 0.0),
+              COALESCE(fact_group.revenue, 0.0),
+              COALESCE(fact_group.dsp_amount, 0.0),
+              COALESCE(fact_group.active_view, 0.0),
+              COALESCE(fact_group.invalid_click, 0.0),
+              COALESCE(fact_group.invalid_impress, 0.0),
+              COALESCE(fact_group.profit, 0.0),
+              COALESCE(fact_group.site_mu, 0.0),
+              COALESCE(fact_group.advertiser_mu, 0.0)
+            FROM raw_group
+            LEFT JOIN fact_group
+              ON fact_group.date = raw_group.date
+             AND fact_group.supplier_key = raw_group.supplier_key
+             AND fact_group.site_key = raw_group.site_key
+            ORDER BY raw_group.date ASC, raw_group.supplier_key ASC, raw_group.site_key ASC
+            """,
+            (str(start_day or ""), str(end_day or ""), str(start_day or ""), str(end_day or "")),
+        ).fetchall()
+        including_rows = self._hydrate_compact_ssp_anomaly_rows([raw[:15] for raw in rows])
+        excluding_rows = self._hydrate_compact_ssp_anomaly_rows(
+            [(*raw[:11], *raw[15:]) for raw in rows],
+            padding_scope="mixed_request_including_metrics_excluding",
+            pb=1,
+            request_padding_scope="including_padding",
+            metric_padding_scope="excluding_padding",
+        )
+        return including_rows, excluding_rows
+
     def read_compact_ssp_anomaly_rows_for_period_in_tx(
         self,
         conn: sqlite3.Connection,
