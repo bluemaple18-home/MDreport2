@@ -2,7 +2,6 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { ActionButton, Field, ModeSwitcher, Panel } from "../components/ui";
 import { ACCEPTANCE_SELECTORS } from "../state/runtimeContract";
 import type { MainTab, PeriodPreset, SubTab, Workflow } from "../types";
-import { buildDspDateOptions } from "./dspRawdataFilters";
 
 type TabOption = {
   value: string;
@@ -246,21 +245,16 @@ export function WorkbenchCommandDeck({
   onPeriodPresetChange,
   onPeriodRangeChange,
 }: WorkbenchCommandDeckProps) {
+  const isDspWorkflow = workflow === "dsp";
   const isSspWorkflow = workflow === "ssp";
   const isMonthlyWorkflow = workflow === "monthly";
   const isMonthlyChartsTab = workflow === "monthly" && mainTab === "monthly_charts";
-  const hasSubTabs = subTabOptions.length > 0;
-  const periodPresetOptions = isSspWorkflow || isMonthlyWorkflow
-    ? [
-      { value: "current_month", label: "本月" },
-      { value: "last_14_days", label: "最近 14 天" },
-    ]
-    : buildDspDateOptions();
+  const hasSubTabs = !isDspWorkflow && subTabOptions.length > 0;
   const periodSubtitle = isMonthlyWorkflow
     ? "月報素材依日期區間換算月份範圍，可自由控制要顯示的月份。"
     : isSspWorkflow
     ? "SSP 預設最近 14 天，可自由拉取日期區間"
-    : "DSP 週期篩選（以完整週為單位）";
+    : "DSP 週報自當月 1 日累計至上一個完整週日";
   const sspPeriodModeText = periodPreset === "custom" ? "目前：自訂區間" : periodPreset === "current_month" ? "目前：本月" : "目前：最近 14 天";
   const monthlyPeriodModeText = `最新月：${periodWeekEnd.slice(0, 7) || "未選"}`;
 
@@ -269,7 +263,7 @@ export function WorkbenchCommandDeck({
       <header className="panel-header command-deck-header">
         <div className="command-deck-title">
           <h2>Workbench Command Deck</h2>
-          <p>workflow / tab / period / action 的控制入口，與工作區分層。</p>
+          <p>工作流程、期間與操作入口。</p>
         </div>
         <div className="shell-status-summary" aria-label="MDREP Frontend Shell runtime status">
           <div className="shell-status-copy">
@@ -283,7 +277,7 @@ export function WorkbenchCommandDeck({
         </div>
       </header>
       <div className="panel-body">
-        <div className={`command-grid${hasSubTabs ? "" : " command-grid-2up"}`}>
+        <div className={`command-grid${hasSubTabs ? "" : " command-grid-2up"}${isDspWorkflow ? " command-grid-dsp" : ""}`}>
           <div className="command-cell" data-testid={ACCEPTANCE_SELECTORS.workflowSwitch}>
             <ModeSwitcher
               workflow={workflow}
@@ -296,7 +290,7 @@ export function WorkbenchCommandDeck({
             </div>
           </div>
 
-          <div className="command-cell">
+          {!isDspWorkflow ? <div className="command-cell">
             <Panel
               title="Main Tabs"
               subtitle={`${workflow.toUpperCase()} 工作台主頁籤`}
@@ -327,13 +321,13 @@ export function WorkbenchCommandDeck({
                 })}
               </div>
             </Panel>
-          </div>
+          </div> : null}
 
           {hasSubTabs ? (
             <div className="command-cell">
               <Panel
-                title="Sub Tabs"
-                subtitle={`${mainTabLabel} 子頁籤層級`}
+                title={isDspWorkflow ? "目前步驟" : "Sub Tabs"}
+                subtitle={isDspWorkflow ? mainTabLabel : `${mainTabLabel} 子頁籤層級`}
                 testId={ACCEPTANCE_SELECTORS.subTabs}
               >
                 <div className="btn-row" role="tablist" aria-label="Sub tabs">
@@ -362,11 +356,12 @@ export function WorkbenchCommandDeck({
           ) : null}
 
           {!isMonthlyChartsTab ? (
-          <div className="command-cell command-cell-wide">
+          <div className={`command-cell${isDspWorkflow ? "" : " command-cell-wide"}`}>
             <Panel
-              title="Period Contract"
+              title={isDspWorkflow ? "資料累計區間" : "Period Contract"}
               subtitle={periodSubtitle}
               testId={ACCEPTANCE_SELECTORS.periodSelector}
+              className={isDspWorkflow ? "command-control-panel command-period-panel" : undefined}
             >
               <div className={isSspWorkflow || isMonthlyWorkflow ? "grid-2" : "grid-1"}>
                 {isSspWorkflow || isMonthlyWorkflow ? (
@@ -395,18 +390,18 @@ export function WorkbenchCommandDeck({
                     </div>
                   </Field>
                 ) : (
-                  <Field label="日期時間">
-                    <select
-                      data-testid={ACCEPTANCE_SELECTORS.periodPreset}
-                      value={periodPreset}
-                      disabled={dspPeriodLocked}
-                      onChange={(e) => onPeriodPresetChange(e.target.value as PeriodPreset)}
-                    >
-                      {periodPresetOptions.map((option) => (
-                        <option key={option.value} value={option.value}>{option.label}</option>
-                      ))}
-                    </select>
-                  </Field>
+                  <div
+                    className="period-cutoff-status"
+                    data-testid={ACCEPTANCE_SELECTORS.periodPreset}
+                    aria-label={`資料累計區間 ${periodWeekStart || "尚未取得"} 至 ${periodWeekEnd || "尚未取得"}`}
+                  >
+                    <span className="period-cutoff-label">累計期間</span>
+                    <strong className="period-cutoff-range">
+                      <time dateTime={periodWeekStart}>{periodWeekStart || "尚未取得"}</time>
+                      <span aria-hidden="true">至</span>
+                      <time dateTime={periodWeekEnd}>{periodWeekEnd || "尚未取得"}</time>
+                    </strong>
+                  </div>
                 )}
                 {isSspWorkflow || isMonthlyWorkflow ? (
                   <Field label="Date Range">

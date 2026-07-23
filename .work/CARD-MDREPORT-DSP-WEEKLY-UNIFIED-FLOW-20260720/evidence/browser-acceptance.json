@@ -1,0 +1,34 @@
+{
+  "target": "http://127.0.0.1:<ephemeral-port>/?workflow=dsp&period_preset=last_week",
+  "listeners_registered_before_navigation": true,
+  "traceback": {
+    "status": "none_observed",
+    "details": "完整使用者路徑未顯示 traceback 或未處理例外。"
+  },
+  "console": {
+    "status": "passed",
+    "details": "navigation 前已註冊 console listener，核心路徑未收集到 error。"
+  },
+  "network": {
+    "status": "passed",
+    "details": "navigation 前已註冊 requestfailed listener，核心路徑未收集到 request failure。"
+  },
+  "pageerror": {
+    "status": "none_observed",
+    "details": "navigation 前已註冊 pageerror listener，核心路徑沒有 pageerror。"
+  },
+  "user_path": {
+    "steps": [
+      "開啟 DSP 上週資料核對，確認 Rawdata 唯讀且預設 frame 顯示 10 筆。",
+      "切換聚合確認，確認重新取得完整 12 筆期間 frame 並以 12 筆聚合。",
+      "進入歸屬修正與匯出，將 ORDER-1 整張訂單由經銷商 A 改歸經銷商 B。",
+      "預覽並確認總額 45 → 45、經銷商 A -25、經銷商 B +25，且歷程已記錄。",
+      "以桌機與手機 viewport 截圖，確認無 Tab3／Tab4 術語與頁面水平溢出。"
+    ],
+    "outcome": "passed"
+  },
+  "screenshots": [
+    "unified-flow-desktop.png",
+    "unified-flow-mobile.png"
+  ]
+}

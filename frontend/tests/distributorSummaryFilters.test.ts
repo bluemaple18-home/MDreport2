@@ -29,6 +29,18 @@ test("filterSummaryRows removes excluded distributors from summary tables", () =
   );
 });
 
+test("manual order exclusion is removed even when distributor name has no keyword", () => {
+  const rows = [
+    { 最終經銷商: "排除區", 歸屬狀態: "excluded", 執行金額: 40 },
+    { 最終經銷商: "正式經銷商", 歸屬狀態: "system", 執行金額: 30 },
+  ];
+
+  assert.deepEqual(filterSummaryRows(rows), [rows[1]]);
+  assert.deepEqual(summarizeExcludedSummaryRows(rows), [
+    { 經銷商: "排除區", 排除原因: "人工排除", 筆數: 1, 執行金額: 40 },
+  ]);
+});
+
 test("summarizeExcludedSummaryRows keeps an audit trail for hidden distributors", () => {
   const rows = [
     { 經銷商: "域動行銷-PM&RD", 執行金額: 10 },

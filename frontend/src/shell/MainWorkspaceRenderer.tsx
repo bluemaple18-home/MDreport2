@@ -12,6 +12,9 @@ import {
 } from "../components/workspaces";
 import type {
   DirtyState,
+  DspOrderAttributionChange,
+  DspOrderAttributionPreview,
+  DspOrderAttributionSnapshot,
   MainTab,
   ResultState,
   RuntimeContext,
@@ -53,6 +56,7 @@ type MainWorkspaceRendererProps = {
     tab4TemplateSummary: Tab4TemplateSummary | null;
     tab4TemplateDetail: Tab4TemplateDetail | null;
     tab4PreviewContract: { kind: string; note: string } | null;
+    dspOrderAttribution?: DspOrderAttributionSnapshot;
     filteredRows: RowData[];
     allColumns: string[];
     manualFields: string[];
@@ -96,6 +100,16 @@ type MainWorkspaceRendererProps = {
     refreshFrame: () => Promise<void>;
     handleSendPivotToTab4: () => Promise<boolean>;
     handleReturnToPivotForDelivery: () => void;
+    handleDspOrderAttributionPreview: (
+      changes: DspOrderAttributionChange[],
+      reasonCode: string,
+      reasonText: string,
+    ) => Promise<{ ok: boolean; message: string; preview?: DspOrderAttributionPreview }>;
+    handleDspOrderAttributionConfirm: (
+      changes: DspOrderAttributionChange[],
+      reasonCode: string,
+      reasonText: string,
+    ) => Promise<{ ok: boolean; message: string }>;
     handleSspMediaSave: (slots: SspMediaDemandSlot[]) => Promise<boolean>;
     handleMonthlyP4Save: (month: string, inputs: Record<string, number>) => Promise<boolean>;
     handleMonthlyP4TestSave: (month: string, inputs: Record<string, number>) => Promise<boolean>;
@@ -232,9 +246,12 @@ export function MainWorkspaceRenderer(props: MainWorkspaceRendererProps) {
             deliverySnapshotToken={view.tab4DeliverySnapshotToken}
             deliveryRunId={view.tab4DeliveryRunId}
             previewContract={data.tab4PreviewContract}
+            orderAttribution={data.dspOrderAttribution}
             exportDeliverySnapshotToken={data.exportDeliverySnapshotToken}
             onReturnToPivotForDelivery={actions.handleReturnToPivotForDelivery}
             onRefreshFrame={actions.refreshFrame}
+            onAttributionPreview={actions.handleDspOrderAttributionPreview}
+            onAttributionConfirm={actions.handleDspOrderAttributionConfirm}
           />
         ) : null}
         {showMonthlyP4Workspace ? (
@@ -254,7 +271,6 @@ export function MainWorkspaceRenderer(props: MainWorkspaceRendererProps) {
           />
         ) : null}
         {!hideDefaultWorkspace && !view.showTab4Workspace ? mainWorkspace : null}
-        {!hideDefaultWorkspace && view.showTab4Workspace ? mainWorkspace : null}
       </section>
     </section>
   );

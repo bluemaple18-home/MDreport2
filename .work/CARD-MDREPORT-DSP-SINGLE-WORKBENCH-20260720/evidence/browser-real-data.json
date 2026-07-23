@@ -1,0 +1,33 @@
+{
+  "target": "http://127.0.0.1:8510/?root=%2FUsers%2Fmattkuo%2FMDreport+new&env=prod&manifest=bootstrap.manifest.json&workflow=dsp&template_version=v1&rule_version=v1&artifact_root=artifacts&period_preset=last_week&period_week_start=2026-07-13&period_week_end=2026-07-19&main_tab=dsp_tab4&sub_tab=overview",
+  "data_source": "data/mdrep.sqlite",
+  "period": "2026-07-13~2026-07-19",
+  "summary_text": "DSP 週報工作台\n本週認列結果\n1,095,262.59\n\n187 張訂單｜5 個歸屬｜0 張人工修正\n\n報表可匯出\n匯出 DSP 週報\n經銷商\t訂單數\t執行金額\n[台灣]域動行銷股份有限公司\t67\t785,402.49\n外部經銷商\t112\t281,183.78\nDOOH外部\t1\t14,639.4\nHB串接\t4\t7,836.33\n策略發展部\t3\t6,200.59",
+  "distributor_rows": 5,
+  "listeners_registered_before_navigation": true,
+  "traceback": {
+    "status": "none_observed",
+    "details": "頁面未顯示 Traceback"
+  },
+  "console": {
+    "status": "passed",
+    "details": "無 console error"
+  },
+  "network": {
+    "status": "passed",
+    "details": "無 requestfailed"
+  },
+  "pageerror": {
+    "status": "none_observed",
+    "details": "無 pageerror"
+  },
+  "action_request_count": 0,
+  "user_path": {
+    "steps": [
+      "開啟真實 DSP 上週資料",
+      "確認經銷商與金額",
+      "截取桌機與手機畫面"
+    ],
+    "outcome": "passed"
+  }
+}

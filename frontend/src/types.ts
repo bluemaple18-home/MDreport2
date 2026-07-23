@@ -40,6 +40,8 @@ export type ActionType =
   | "modify"
   | "export"
   | "tab4_delivery"
+  | "dsp_order_attribution_preview"
+  | "dsp_order_attribution_confirm"
   | "ssp_media_save"
   | "monthly_p4_save"
   | "monthly_p4_test_save"
@@ -146,6 +148,7 @@ export type RuntimeFrameResult = {
     delivery_week_start?: string;
     delivery_week_end?: string;
   };
+  dsp_order_attribution?: DspOrderAttributionSnapshot;
   ssp_media_demand?: SspMediaDemandConfig;
   ssp_ad_group_monitor?: SspAdGroupMonitorSnapshot;
   ssp_excluding_padding_rows?: Array<Record<string, unknown>>;
@@ -158,6 +161,61 @@ export type RuntimeFrameResult = {
   monthly_p4_test?: MonthlyP4Snapshot;
   monthly_charts?: MonthlyChartsSnapshot;
   frame_error?: string;
+};
+
+export type DspOrderAttributionChange = {
+  order_id: string;
+  target_type: "distributor" | "excluded" | "system";
+  target_distributor?: string;
+};
+
+export type DspOrderAttributionOrder = {
+  order_id: string;
+  system_distributor: string;
+  final_distributor: string;
+  status: "system" | "distributor" | "excluded" | string;
+  manually_adjusted: boolean;
+  current_week_amount: number;
+  other_period_amount: number;
+  row_count: number;
+};
+
+export type DspOrderAttributionHistory = {
+  id: number;
+  batch_id: string;
+  order_id: string;
+  target_type: "distributor" | "excluded" | "system" | string;
+  target_distributor: string;
+  reason_code: string;
+  reason_text: string;
+  actor_email: string;
+  created_at: string;
+};
+
+export type DspOrderAttributionSnapshot = {
+  week_start: string;
+  week_end: string;
+  orders: DspOrderAttributionOrder[];
+  distributors: string[];
+  history: DspOrderAttributionHistory[];
+  reason_options: Array<{ value: string; label: string }>;
+};
+
+export type DspOrderAttributionPreview = {
+  week_start: string;
+  week_end: string;
+  orders: Array<{
+    order_id: string;
+    from_distributor: string;
+    to_distributor: string;
+    current_week_amount: number;
+    other_period_amount: number;
+  }>;
+  impacts: Array<{ distributor: string; delta: number }>;
+  current_week_total_before: number;
+  current_week_total_after: number;
+  reason_code: string;
+  reason_text: string;
 };
 
 export type MonthlyP4ManualInputDefinition = {

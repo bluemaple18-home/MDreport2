@@ -29,7 +29,7 @@ export function OverviewWorkspace({
 }: OverviewWorkspaceProps) {
   const summaryRows = filterSummaryRows(rows);
   const flowCaption = workflow === "dsp"
-    ? "DSP：Tab3/Tab4 的資料編修、樞紐核對與輸出節奏。"
+    ? "DSP：資料核對、聚合確認、歸屬修正與匯出的單一路徑。"
     : "SSP：全媒體監測/知名媒體監測的對稱工作台流程。";
 
   const dirtyPercent = rowCount > 0 ? Math.round((dirtyState.rowCount / rowCount) * 100) : 0;
@@ -37,9 +37,9 @@ export function OverviewWorkspace({
   const reviewReady = rowsReady && !dirtyState.hasDirty;
   const actionLane = workflow === "dsp"
     ? [
-        { lane: "Tab3 編修", cue: dirtyState.hasDirty ? "有未提交調整" : "已清空待改動", state: dirtyState.hasDirty ? "active" : "ready" },
-        { lane: "樞紐核對", cue: rowsReady ? "可檢查群組趨勢" : "等待資料", state: rowsReady ? "ready" : "waiting" },
-        { lane: "Tab4 產出", cue: reviewReady ? "可進入定稿輸出" : "先完成資料整理", state: reviewReady ? "ready" : "waiting" },
+        { lane: "資料核對", cue: dirtyState.hasDirty ? "有未提交調整" : "資料已就緒", state: dirtyState.hasDirty ? "active" : "ready" },
+        { lane: "聚合確認", cue: rowsReady ? "可檢查經銷商彙總" : "等待資料", state: rowsReady ? "ready" : "waiting" },
+        { lane: "歸屬修正與匯出", cue: reviewReady ? "可修正訂單歸屬並匯出" : "先完成資料核對", state: reviewReady ? "ready" : "waiting" },
       ]
     : [
         { lane: "全媒體監測", cue: rowsReady ? "可檢查異常候選" : "等待資料", state: rowsReady ? "ready" : "waiting" },
@@ -72,12 +72,12 @@ export function OverviewWorkspace({
     .slice(0, 5);
 
   return (
-    <Panel title="Workbench Overview" subtitle={flowCaption} full>
+    <Panel title="工作流程總覽" subtitle={flowCaption} full>
       <div className="status-bar">
-        <span>main_tab: {mainTabLabel}</span>
-        <span>sub_tab: {subTabLabel}</span>
-        <span>rows: {formatNumber(rowCount)}</span>
-        <span>period: {periodLabel || "n/a"}</span>
+        <span>階段：{mainTabLabel}</span>
+        <span>檢視：{subTabLabel}</span>
+        <span>資料列：{formatNumber(rowCount)}</span>
+        <span>期間：{periodLabel || "n/a"}</span>
       </div>
       <div className="status-bar">
         <span>dirty_rows: {formatNumber(dirtyState.rowCount)}</span>

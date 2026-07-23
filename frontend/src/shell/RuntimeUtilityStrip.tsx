@@ -40,6 +40,12 @@ const RUNTIME_ACTIONS: Array<{ label: string; action: RuntimeAction; variant?: "
   { label: "Health", action: "health", variant: "secondary" },
 ];
 
+function dspStepLabel(mainTab: string, subTab: string): string {
+  if (mainTab === "dsp_tab4") return "歸屬修正與匯出";
+  if (subTab === "pivot") return "聚合確認";
+  return "資料核對";
+}
+
 export function RuntimeUtilityStrip({
   healthStatus,
   workflow,
@@ -69,6 +75,11 @@ export function RuntimeUtilityStrip({
   onRefreshFrame,
 }: RuntimeUtilityStripProps) {
   const dedicatedSspMainTab = workflow === "ssp" && (mainTab === "ssp_anomaly" || mainTab === "ssp_media_demand");
+  const routeSummary = workflow === "dsp"
+    ? `步驟：${dspStepLabel(mainTab, subTab)}`
+    : dedicatedSspMainTab
+      ? `main: ${mainTab}`
+      : `main/sub: ${mainTab} / ${subTab}`;
   const handleResetSandbox = () => {
     if (!sandboxId) {
       return;
@@ -92,7 +103,7 @@ export function RuntimeUtilityStrip({
             <span>Service Input</span>
             <span>health: {healthStatus}</span>
             <span>workflow: {workflow}</span>
-            <span>{dedicatedSspMainTab ? `main: ${mainTab}` : `main/sub: ${mainTab} / ${subTab}`}</span>
+            <span>{routeSummary}</span>
             <span>sandbox: {sandboxId || "off"}</span>
             <span>dirty: {dirtyHasDirty ? "yes" : "no"} ({formatNumber(dirtyManualOverrideCount)})</span>
             <span>run_log: {formatNumber(runLogCount)}</span>
@@ -161,8 +172,14 @@ export function RuntimeUtilityStrip({
               <Panel title="Runtime Context" subtitle="Service Input 與目前工作台使用的 runtime state">
                 <div className="status-bar">
                   <span>workflow: {workflow}</span>
-                  <span>main_tab: {mainTab}</span>
-                  {dedicatedSspMainTab ? null : <span>sub_tab: {subTab}</span>}
+                  {workflow === "dsp" ? (
+                    <span>步驟：{dspStepLabel(mainTab, subTab)}</span>
+                  ) : (
+                    <>
+                      <span>main_tab: {mainTab}</span>
+                      {dedicatedSspMainTab ? null : <span>sub_tab: {subTab}</span>}
+                    </>
+                  )}
                 </div>
                 <div className="status-bar">
                   <span>Service Input</span>

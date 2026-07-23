@@ -4347,9 +4347,17 @@ class UiShellTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as td:
             root = Path(td)
             self._make_project(root)
+            cutoff_week_start = self._week_start() - timedelta(days=7)
+            week_end = cutoff_week_start + timedelta(days=6)
+            week_start = week_end.replace(day=1)
+            baseline_end = week_start - timedelta(days=1)
+            week_start_text = week_start.isoformat()
+            week_end_text = week_end.isoformat()
+            baseline_end_text = baseline_end.isoformat()
+            output_name = f"{week_end.year} DSP投資量報表_{week_start:%m%d}-{week_end:%m%d}.xlsx"
             baseline_dir = root / "data_seed_test" / "dsp_weekly_baselines"
             baseline_dir.mkdir(parents=True, exist_ok=True)
-            baseline_name = "2026 DSP投資量報表_0101-0503.xlsx"
+            baseline_name = f"{baseline_end.year} DSP投資量報表_0101-{baseline_end:%m%d}.xlsx"
             self._write_dsp_tab4_template(baseline_dir / baseline_name)
             (baseline_dir / "manifest.json").write_text(
                 json.dumps(
@@ -4357,7 +4365,7 @@ class UiShellTests(unittest.TestCase):
                         "workflow": "dsp",
                         "baselines": [
                             {
-                                "week_end": "2026-05-03",
+                                "week_end": baseline_end_text,
                                 "file": baseline_name,
                             }
                         ],
@@ -4381,8 +4389,8 @@ class UiShellTests(unittest.TestCase):
                 {
                     "action": "save",
                     "rows": [
-                        self._full_row(日期時間="2026-05-04 00:00:00", 執行金額=125.0),
-                        self._full_row(日期時間="2026-05-03 23:59:59", 訂單="OUTSIDE", 執行金額=999.0),
+                        self._full_row(日期時間=f"{week_start_text} 00:00:00", 執行金額=125.0),
+                        self._full_row(日期時間=f"{baseline_end_text} 23:59:59", 訂單="OUTSIDE", 執行金額=999.0),
                     ],
                 },
             )
@@ -4392,8 +4400,8 @@ class UiShellTests(unittest.TestCase):
                     "action": "tab4_delivery",
                     "main_tab": "dsp_tab3",
                     "sub_tab": "pivot",
-                    "period_week_start": "2026-05-04",
-                    "period_week_end": "2026-05-10",
+                    "period_week_start": week_start_text,
+                    "period_week_end": week_end_text,
                 },
             )
             self.assertTrue(bool(delivery.get("ready")))
@@ -4426,8 +4434,8 @@ class UiShellTests(unittest.TestCase):
                         "main_tab": "dsp_tab4",
                         "sub_tab": "overview",
                         "period_preset": "last_week",
-                        "period_week_start": "2026-05-04",
-                        "period_week_end": "2026-05-10",
+                        "period_week_start": week_start_text,
+                        "period_week_end": week_end_text,
                     }
                 )
                 with sync_playwright() as p:
@@ -4444,11 +4452,17 @@ class UiShellTests(unittest.TestCase):
                         if callable(frame_request_payload):
                             frame_request_payload = frame_request_payload()
                         self.assertIsInstance(frame_request_payload, dict)
-                        self.assertEqual(frame_request_payload.get("period_week_start"), "2026-05-04")
-                        self.assertEqual(frame_request_payload.get("period_week_end"), "2026-05-10")
+                        self.assertEqual(frame_request_payload.get("period_week_start"), week_start_text)
+                        self.assertEqual(frame_request_payload.get("period_week_end"), week_end_text)
                         frame_payload = frame_resp.value.json()
                         self.assertEqual(frame_payload.get("status"), "ok")
                         page.locator("[data-testid='action-export']").wait_for(state="visible")
+                        period_status = page.locator("[data-testid='period-preset']")
+                        self.assertEqual(period_status.locator("select").count(), 0)
+                        self.assertIn(
+                            f"資料累計區間 {week_start_text} 至 {week_end_text}",
+                            period_status.get_attribute("aria-label") or "",
+                        )
 
                         with page.expect_download() as download_info:
                             with page.expect_response(lambda resp: resp.request.method == "POST" and "/api/action" in resp.url) as export_resp:
@@ -4460,22 +4474,22 @@ class UiShellTests(unittest.TestCase):
                         self.assertEqual(export_payload.get("action"), "export")
                         self.assertEqual(export_payload.get("main_tab"), "dsp_tab4")
                         self.assertEqual(export_payload.get("sub_tab"), "overview")
-                        self.assertEqual(export_payload.get("period_week_start"), "2026-05-04")
-                        self.assertEqual(export_payload.get("period_week_end"), "2026-05-10")
+                        self.assertEqual(export_payload.get("period_week_start"), week_start_text)
+                        self.assertEqual(export_payload.get("period_week_end"), week_end_text)
                         export_result = export_resp.value.json()
                         self.assertEqual(export_result.get("status"), "ok")
                         result = export_result.get("result") if isinstance(export_result, dict) else {}
                         self.assertIsInstance(result, dict)
                         self.assertEqual(int(result.get("row_count") or 0), 1)
-                        self.assertEqual(str(result.get("week_start") or ""), "2026-05-04")
-                        self.assertEqual(str(result.get("week_end") or ""), "2026-05-10")
+                        self.assertEqual(str(result.get("week_start") or ""), week_start_text)
+                        self.assertEqual(str(result.get("week_end") or ""), week_end_text)
                         artifact_path = Path(str(result.get("artifact_path") or ""))
                         artifact_checksum = str(result.get("artifact_checksum") or "")
-                        self.assertEqual(artifact_path.name, "2026 DSP投資量報表_0504-0510.xlsx")
+                        self.assertEqual(artifact_path.name, output_name)
                         self.assertTrue(artifact_path.exists())
                         self.assertEqual(hashlib.sha256(artifact_path.read_bytes()).hexdigest(), artifact_checksum)
                         download = download_info.value
-                        self.assertEqual(download.suggested_filename, "2026 DSP投資量報表_0504-0510.xlsx")
+                        self.assertEqual(download.suggested_filename, output_name)
                         download_query = parse_qs(urlparse(download.url).query)
                         self.assertEqual(download_query.get("main_tab", [""])[0], "dsp_tab4")
                         self.assertEqual(download_query.get("sub_tab", [""])[0], "overview")

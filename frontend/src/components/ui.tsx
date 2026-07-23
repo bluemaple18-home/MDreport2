@@ -121,7 +121,11 @@ type ModeSwitcherProps = {
 
 export function ModeSwitcher({ workflow, busy, onChange }: ModeSwitcherProps) {
   return (
-    <Panel title={`${workflow.toUpperCase()} Workflow`} subtitle="SSP / DSP 共用同一份 shell 與互動元件實作。">
+    <Panel
+      title="報表類型"
+      subtitle={`目前使用 ${workflow === "monthly" ? "月報" : workflow.toUpperCase()} 工作台`}
+      className="command-control-panel command-workflow-panel"
+    >
       <div className="btn-row">
         <ActionButton
           label="Use DSP"

@@ -1,10 +1,10 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { RecentMap } from "../components/workspaces/shared";
 import { buildExportDownloadUrl } from "../api/runtimeApi";
-import { getMainTabOptions, getSubTabOptions, shouldRefreshFrameForRoute } from "../state/runtimeContract";
+import { getMainTabOptions, getSubTabOptions, resolveTab4DeliveryReadiness, shouldRefreshFrameForRoute } from "../state/runtimeContract";
 import { useRuntimeStore } from "../state/useRuntimeStore";
-import type { DspDateBucket, DspRawdataFilters, MainTab, MonthlyChartsSnapshot, MonthlyP4Snapshot, PeriodPreset, RuntimeFrameResult, SspMediaDemandConfig, SspMediaDemandSlot, SubTab, Workflow } from "../types";
-import { collectDspFacetOptions, filterDspRawdataRows } from "./dspRawdataFilters";
+import type { DspDateBucket, DspOrderAttributionChange, DspOrderAttributionPreview, DspRawdataFilters, MainTab, MonthlyChartsSnapshot, MonthlyP4Snapshot, PeriodPreset, RuntimeFrameResult, SspMediaDemandConfig, SspMediaDemandSlot, SubTab, Workflow } from "../types";
+import { collectDspFacetOptions, selectDspWorkspaceRows } from "./dspRawdataFilters";
 import { useRawdataEditingController } from "./useRawdataEditingController";
 import { getWorkflowCapability, getWorkspaceVisibilityCapability } from "./workflowCapabilities";
 
@@ -29,6 +29,7 @@ export function useAppShellController() {
   const { state, dispatch, refreshRuntime, refreshStatus, refreshFrame, runAction, runActionWithResult } = useRuntimeStore();
   const [runtimeDetailsOpen, setRuntimeDetailsOpen] = useState<boolean>(false);
   const lastAutoFrameRefreshKey = useRef<string>("");
+  const lastAutoDspPrepareKey = useRef<string>("");
   const runtimeContextKey = [
     state.ctx.root,
     state.ctx.env,
@@ -49,6 +50,7 @@ export function useAppShellController() {
   const frameRefreshKey = [
     state.route.workflow,
     state.route.mainTab,
+    state.route.subTab,
     state.period.weekStart,
     state.period.weekEnd,
     state.rowLimit,
@@ -67,6 +69,42 @@ export function useAppShellController() {
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [frameRefreshKey]);
 
+  const dspAutoPrepareKey = [
+    state.route.workflow,
+    state.period.weekStart,
+    state.period.weekEnd,
+    state.ctx.template_version,
+    state.ctx.rule_version,
+  ].join("\n");
+  const statusDeliveryReadiness = resolveTab4DeliveryReadiness(
+    (state.statusPayload?.result as { tab4_delivery?: Record<string, unknown> } | undefined)?.tab4_delivery,
+    state.period,
+  );
+
+  useEffect(() => {
+    if (
+      state.route.workflow !== "dsp"
+      || state.statusPayload?.status !== "ok"
+      || statusDeliveryReadiness.ready
+      || state.tab4DeliveryReady
+      || state.busy
+      || lastAutoDspPrepareKey.current === dspAutoPrepareKey
+    ) {
+      return;
+    }
+    lastAutoDspPrepareKey.current = dspAutoPrepareKey;
+    void runActionWithResult("tab4_delivery", {
+      route: { mainTab: "dsp_tab3", subTab: "pivot" },
+    }).then(async (result) => {
+      if (result.status !== "ok") {
+        return;
+      }
+      await refreshFrame();
+    });
+  // DSP 單頁工作台在新週期首次載入時自動建立完整資料快照，使用者不需通過唯讀關卡。
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [dspAutoPrepareKey, state.busy, state.statusPayload?.status, state.tab4DeliveryReady, statusDeliveryReadiness.ready]);
+
   const healthStatus =
     state.statusPayload?.status === "ok"
       ? String((state.statusPayload.result?.health as Record<string, unknown> | undefined)?.status || "unknown")
@@ -78,6 +116,7 @@ export function useAppShellController() {
   const tab4TemplateSummary = frameResult?.tab4_preview_template_summary || null;
   const tab4TemplateDetail = frameResult?.tab4_preview_template_detail || null;
   const tab4PreviewContract = frameResult?.tab4_preview_contract || null;
+  const dspOrderAttribution = frameResult?.dsp_order_attribution;
   const sspMediaDemandConfig = frameResult?.ssp_media_demand as SspMediaDemandConfig | undefined;
   const sspAdGroupMonitor = frameResult?.ssp_ad_group_monitor;
   const sspExcludingPaddingRows = frameResult?.ssp_excluding_padding_rows || EMPTY_ROWS;
@@ -95,9 +134,8 @@ export function useAppShellController() {
   const subTabLabel = subTabOptions.find((item) => item.value === state.route.subTab)?.label || state.route.subTab;
 
   const filteredRows = useMemo(() => {
-    if (state.route.workflow === "dsp" && (state.route.subTab === "rawdata" || state.route.subTab === "pivot")) {
-      const limit = state.route.subTab === "rawdata" ? state.rowLimit : Number.MAX_SAFE_INTEGER;
-      return filterDspRawdataRows(allRows, state.dspRawdataFilters, limit);
+    if (state.route.workflow === "dsp") {
+      return selectDspWorkspaceRows(allRows, state.route.subTab, state.dspRawdataFilters, state.rowLimit);
     }
     const filter = state.rowFilter.trim().toLowerCase();
     const scoped = filter
@@ -177,6 +215,7 @@ export function useAppShellController() {
     tab4TemplateSummary,
     tab4TemplateDetail,
     tab4PreviewContract,
+    dspOrderAttribution,
     sspMediaDemandConfig,
     sspAdGroupMonitor,
     sspExcludingPaddingRows,
@@ -264,6 +303,35 @@ export function useAppShellController() {
     handleReturnToPivotForDelivery: () => {
       dispatch({ type: "set_main_tab", value: "dsp_tab3" });
       dispatch({ type: "set_subtab", value: "pivot" });
+    },
+    handleDspOrderAttributionPreview: async (
+      changes: DspOrderAttributionChange[],
+      reasonCode: string,
+      reasonText: string,
+    ): Promise<{ ok: boolean; message: string; preview?: DspOrderAttributionPreview }> => {
+      const result = await runActionWithResult("dsp_order_attribution_preview", {
+        dspOrderAttribution: { changes, reasonCode, reasonText },
+        route: { mainTab: "dsp_tab4", subTab: "overview" },
+      });
+      return {
+        ok: result.status === "ok",
+        message: result.message || (result.status === "ok" ? "預覽完成" : "預覽失敗"),
+        preview: result.status === "ok" ? result.result as unknown as DspOrderAttributionPreview : undefined,
+      };
+    },
+    handleDspOrderAttributionConfirm: async (
+      changes: DspOrderAttributionChange[],
+      reasonCode: string,
+      reasonText: string,
+    ): Promise<{ ok: boolean; message: string }> => {
+      const result = await runActionWithResult("dsp_order_attribution_confirm", {
+        dspOrderAttribution: { changes, reasonCode, reasonText },
+        route: { mainTab: "dsp_tab4", subTab: "overview" },
+      });
+      if (result.status === "ok") {
+        await refreshFrame();
+      }
+      return { ok: result.status === "ok", message: result.message || (result.status === "ok" ? "歸屬修正完成" : "歸屬修正失敗") };
     },
     handleSspMediaSave: async (slots: SspMediaDemandSlot[]) => {
       const result = await runActionWithResult("ssp_media_save", { sspMediaSlots: slots });

@@ -7,6 +7,7 @@ import type {
   SspMediaDemandResponse,
   RuntimeStatusResult,
   SspMediaDemandSlot,
+  DspOrderAttributionChange,
   SubTab,
 } from "../types";
 
@@ -193,6 +194,10 @@ export type ActionPayload = {
   template_kind?: "base" | "check";
   filename?: string;
   content_base64?: string;
+  changes?: DspOrderAttributionChange[];
+  reason_code?: string;
+  reason_text?: string;
+  actor_email?: string;
   period_preset?:
     | "last_week"
     | "two_weeks_ago"

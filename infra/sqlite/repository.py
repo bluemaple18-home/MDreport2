@@ -122,6 +122,14 @@ CREATE INDEX IF NOT EXISTS idx_ssp_media_slots_env_category
 ON ssp_media_slots(runtime_env, category, slot_order);
 """
 
+DSP_ORDER_ATTRIBUTION_REASON_CODES = {
+    "distributor_misclassified",
+    "should_be_excluded",
+    "should_not_be_excluded",
+    "other",
+    "restore",
+}
+
 SSP_AD_GROUP_MONITOR_TABLE_SQL = """
 CREATE TABLE IF NOT EXISTS ssp_ad_group_report_runs (
   run_id TEXT PRIMARY KEY,
@@ -633,7 +641,10 @@ class SQLiteRepository:
     def _read_workflow_snapshot(self, conn: sqlite3.Connection, workflow: str) -> list[dict]:
         if workflow == "ssp":
             return self.read_ssp_raw_rows_in_tx(conn)
-        return self._read_canonical_snapshot(conn, workflow)
+        rows = self._read_canonical_snapshot(conn, workflow)
+        if workflow == "dsp":
+            return self._apply_dsp_order_attributions_in_tx(conn, rows)
+        return rows
 
     def workflow_columns(self, workflow: str) -> list[str]:
         if workflow == "ssp":
@@ -682,6 +693,261 @@ class SQLiteRepository:
         for column_name, column_sql in required_columns.items():
             if column_name not in existing_columns:
                 conn.execute(f"ALTER TABLE ssp_raw ADD COLUMN {column_name} {column_sql}")
+
+    def _ensure_dsp_order_attribution_table(self, conn: sqlite3.Connection) -> None:
+        conn.execute(
+            """
+            CREATE TABLE IF NOT EXISTS dsp_order_attribution_history (
+              id INTEGER PRIMARY KEY AUTOINCREMENT,
+              batch_id TEXT NOT NULL DEFAULT '',
+              workflow TEXT NOT NULL DEFAULT 'dsp',
+              order_id TEXT NOT NULL DEFAULT '',
+              target_type TEXT NOT NULL DEFAULT 'distributor',
+              target_distributor TEXT NOT NULL DEFAULT '',
+              reason_code TEXT NOT NULL DEFAULT '',
+              reason_text TEXT NOT NULL DEFAULT '',
+              actor_email TEXT NOT NULL DEFAULT '',
+              created_at TEXT NOT NULL DEFAULT ''
+            )
+            """
+        )
+        conn.execute(
+            """
+            CREATE INDEX IF NOT EXISTS idx_dsp_order_attribution_latest
+            ON dsp_order_attribution_history(workflow, order_id, id DESC)
+            """
+        )
+        conn.execute(
+            """
+            CREATE INDEX IF NOT EXISTS idx_dsp_order_attribution_batch
+            ON dsp_order_attribution_history(batch_id, id)
+            """
+        )
+
+    def _latest_dsp_order_attributions_in_tx(self, conn: sqlite3.Connection) -> dict[str, dict[str, object]]:
+        self._ensure_dsp_order_attribution_table(conn)
+        rows = conn.execute(
+            """
+            SELECT h.id, h.batch_id, h.order_id, h.target_type, h.target_distributor,
+                   h.reason_code, h.reason_text, h.actor_email, h.created_at
+            FROM dsp_order_attribution_history h
+            JOIN (
+              SELECT order_id, MAX(id) AS latest_id
+              FROM dsp_order_attribution_history
+              WHERE workflow = 'dsp'
+              GROUP BY order_id
+            ) latest ON latest.latest_id = h.id
+            ORDER BY h.id ASC
+            """
+        ).fetchall()
+        return {
+            str(row[2] or ""): {
+                "id": int(row[0] or 0),
+                "batch_id": str(row[1] or ""),
+                "order_id": str(row[2] or ""),
+                "target_type": str(row[3] or ""),
+                "target_distributor": str(row[4] or ""),
+                "reason_code": str(row[5] or ""),
+                "reason_text": str(row[6] or ""),
+                "actor_email": str(row[7] or ""),
+                "created_at": str(row[8] or ""),
+            }
+            for row in rows
+            if str(row[2] or "")
+        }
+
+    def _apply_dsp_order_attributions_in_tx(
+        self,
+        conn: sqlite3.Connection,
+        rows: list[dict],
+    ) -> list[dict]:
+        latest = self._latest_dsp_order_attributions_in_tx(conn)
+        distributor_profiles: dict[str, dict[str, str]] = {}
+        for source_row in rows:
+            distributor = str(source_row.get("最終經銷商") or source_row.get("經銷商") or "").strip()
+            if not distributor or distributor in distributor_profiles:
+                continue
+            distributor_profiles[distributor] = {
+                field: str(source_row.get(field) or "")
+                for field in ("規則命中_經銷商", "分類層級B", "分類層級C", "分類層級D")
+            }
+        resolved_rows: list[dict] = []
+        for source_row in rows:
+            row = dict(source_row)
+            system_distributor = str(row.get("最終經銷商") or row.get("經銷商") or "").strip()
+            row["系統最終經銷商"] = system_distributor
+            row["人工歸屬修正"] = False
+            row["歸屬狀態"] = "system"
+            row["歸屬修正批次"] = ""
+            event = latest.get(str(row.get("訂單") or "").strip())
+            if not event or event["target_type"] == "system":
+                resolved_rows.append(row)
+                continue
+            target_type = str(event["target_type"] or "")
+            row["人工歸屬修正"] = True
+            row["歸屬狀態"] = target_type
+            row["歸屬修正批次"] = str(event["batch_id"] or "")
+            row["最終來源_經銷商"] = "manual_order_attribution"
+            if target_type == "excluded":
+                row["最終經銷商"] = "排除區"
+                row["分類層級B"] = ""
+                row["分類層級C"] = ""
+                row["分類層級D"] = ""
+                resolved_rows.append(row)
+                continue
+            target_distributor = str(event["target_distributor"] or "").strip()
+            row["最終經銷商"] = target_distributor
+            profile = distributor_profiles.get(target_distributor, {})
+            for field in ("規則命中_經銷商", "分類層級B", "分類層級C", "分類層級D"):
+                row[field] = profile.get(field, "")
+            row["最終來源_經銷商"] = "manual_order_attribution"
+            resolved_rows.append(row)
+        return resolved_rows
+
+    def append_dsp_order_attribution_batch_in_tx(
+        self,
+        conn: sqlite3.Connection,
+        *,
+        changes: list[dict],
+        reason_code: str,
+        reason_text: str,
+        actor_email: str,
+    ) -> dict[str, object]:
+        self._ensure_tables(conn)
+        self._ensure_dsp_order_attribution_table(conn)
+        validated = self.validate_dsp_order_attribution_changes_in_tx(
+            conn,
+            changes=changes,
+            reason_code=reason_code,
+            reason_text=reason_text,
+            actor_email=actor_email,
+        )
+        normalized_changes = list(validated["changes"])
+        normalized_reason = str(validated["reason_code"])
+        normalized_reason_text = str(validated["reason_text"])
+        normalized_actor = str(validated["actor_email"])
+
+        batch_id = f"dsp-attribution-{uuid.uuid4().hex}"
+        now = _now()
+        for change in normalized_changes:
+            conn.execute(
+                """
+                INSERT INTO dsp_order_attribution_history(
+                  batch_id, workflow, order_id, target_type, target_distributor,
+                  reason_code, reason_text, actor_email, created_at
+                ) VALUES (?, 'dsp', ?, ?, ?, ?, ?, ?, ?)
+                """,
+                (
+                    batch_id,
+                    change["order_id"],
+                    change["target_type"],
+                    change["target_distributor"],
+                    normalized_reason,
+                    normalized_reason_text,
+                    normalized_actor,
+                    now,
+                ),
+            )
+        return {"batch_id": batch_id, "changed_count": len(normalized_changes)}
+
+    def validate_dsp_order_attribution_changes_in_tx(
+        self,
+        conn: sqlite3.Connection,
+        *,
+        changes: list[dict],
+        reason_code: str,
+        reason_text: str,
+        actor_email: str,
+    ) -> dict[str, object]:
+        self._ensure_tables(conn)
+        normalized_reason = str(reason_code or "").strip()
+        normalized_reason_text = str(reason_text or "").strip()
+        normalized_actor = str(actor_email or "").strip()
+        if normalized_reason not in DSP_ORDER_ATTRIBUTION_REASON_CODES:
+            raise ValueError("不支援的訂單歸屬修正原因")
+        if normalized_reason == "other" and not normalized_reason_text:
+            raise ValueError("選擇其他原因時必須填寫其他原因說明")
+        if not normalized_actor:
+            raise ValueError("訂單歸屬修正缺少操作者 email")
+        if not isinstance(changes, list) or not changes:
+            raise ValueError("訂單歸屬修正至少需要一張訂單")
+
+        raw_rows = self._read_canonical_snapshot(conn, "dsp")
+        known_orders = {str(row.get("訂單") or "").strip() for row in raw_rows}
+        known_distributors = {
+            str(row.get("最終經銷商") or row.get("經銷商") or "").strip()
+            for row in raw_rows
+            if str(row.get("最終經銷商") or row.get("經銷商") or "").strip()
+        }
+        normalized_changes: list[dict[str, str]] = []
+        seen_orders: set[str] = set()
+        for change in changes:
+            order_id = str(change.get("order_id") or "").strip()
+            if not order_id or order_id not in known_orders:
+                raise ValueError(f"找不到 DSP 訂單: {order_id or '(empty)'}")
+            if order_id in seen_orders:
+                raise ValueError(f"同一批次重複指定 DSP 訂單: {order_id}")
+            seen_orders.add(order_id)
+            target_type = str(change.get("target_type") or "distributor").strip()
+            target_distributor = str(change.get("target_distributor") or "").strip()
+            if target_type not in {"distributor", "excluded", "system"}:
+                raise ValueError(f"不支援的訂單歸屬類型: {target_type}")
+            if target_type == "distributor" and target_distributor not in known_distributors:
+                raise ValueError(f"目標必須是既有經銷商: {target_distributor or '(empty)'}")
+            if target_type != "distributor":
+                target_distributor = ""
+            normalized_changes.append(
+                {
+                    "order_id": order_id,
+                    "target_type": target_type,
+                    "target_distributor": target_distributor,
+                }
+            )
+        return {
+            "changes": normalized_changes,
+            "reason_code": normalized_reason,
+            "reason_text": normalized_reason_text,
+            "actor_email": normalized_actor,
+            "known_distributors": sorted(known_distributors),
+        }
+
+    def read_dsp_order_attribution_history_in_tx(
+        self,
+        conn: sqlite3.Connection,
+        order_ids: list[str] | None = None,
+    ) -> list[dict[str, object]]:
+        self._ensure_dsp_order_attribution_table(conn)
+        normalized_order_ids = [str(value or "").strip() for value in (order_ids or []) if str(value or "").strip()]
+        params: list[object] = []
+        where_sql = "WHERE workflow = 'dsp'"
+        if normalized_order_ids:
+            placeholders = ", ".join("?" for _ in normalized_order_ids)
+            where_sql += f" AND order_id IN ({placeholders})"
+            params.extend(normalized_order_ids)
+        rows = conn.execute(
+            f"""
+            SELECT id, batch_id, order_id, target_type, target_distributor,
+                   reason_code, reason_text, actor_email, created_at
+            FROM dsp_order_attribution_history
+            {where_sql}
+            ORDER BY id DESC
+            """,
+            params,
+        ).fetchall()
+        return [
+            {
+                "id": int(row[0] or 0),
+                "batch_id": str(row[1] or ""),
+                "order_id": str(row[2] or ""),
+                "target_type": str(row[3] or ""),
+                "target_distributor": str(row[4] or ""),
+                "reason_code": str(row[5] or ""),
+                "reason_text": str(row[6] or ""),
+                "actor_email": str(row[7] or ""),
+                "created_at": str(row[8] or ""),
+            }
+            for row in rows
+        ]
 
     def _ensure_ssp_media_slots_table(self, conn: sqlite3.Connection) -> None:
         conn.executescript(SSP_MEDIA_SLOT_TABLE_SQL)
@@ -3040,10 +3306,10 @@ class SQLiteRepository:
         return rows
 
     def read_canonical_rows_in_tx(self, conn: sqlite3.Connection, workflow: str) -> list[dict]:
-        out = []
-        for row in self._read_canonical_snapshot(conn, workflow):
-            out.append(row)
-        return out
+        rows = self._read_canonical_snapshot(conn, workflow)
+        if workflow == "dsp":
+            return self._apply_dsp_order_attributions_in_tx(conn, rows)
+        return rows
 
     def resolve_trace_binding(self, conn: sqlite3.Connection, workflow: str, template_version: str, rule_version: str) -> dict[str, str]:
         self._ensure_tables(conn)

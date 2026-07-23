@@ -1,5 +1,5 @@
 import type { RowData } from "../components/workspaces/shared";
-import type { DspDateBucket, DspRawdataFilters } from "../types";
+import type { DspDateBucket, DspRawdataFilters, SubTab } from "../types";
 
 export type DspFacetOption = {
   value: string;
@@ -160,6 +160,20 @@ export function filterDspRawdataRows(
       return !filters.template || template === filters.template;
     })
     .slice(0, rowLimit);
+}
+
+export function selectDspWorkspaceRows(
+  rows: RowData[],
+  subTab: SubTab,
+  filters: DspRawdataFilters,
+  rowLimit: number,
+  reference = new Date(),
+): RowData[] {
+  if (subTab === "rawdata") {
+    return filterDspRawdataRows(rows, filters, rowLimit, reference);
+  }
+  // 非 Rawdata 工作區使用後端已完成期間篩選的完整 frame，不能承接表格顯示上限或 facet。
+  return rows;
 }
 
 export function resolvePreferredDspDateBucket(rows: RowData[], reference = new Date()): DspDateBucket {

@@ -25,10 +25,10 @@ const WORKFLOW_CAPABILITY_MAP: Record<Workflow, WorkflowCapability> = {
   dsp: {
     workflow: "dsp",
     rawdata: {
-      mode: "editable",
-      canEdit: true,
-      readOnly: false,
-      readOnlyReason: "",
+      mode: "read_only",
+      canEdit: false,
+      readOnly: true,
+      readOnlyReason: "原始資料已鎖定；如需更正經銷商歸屬，請在最後一步以整張訂單為單位調整。",
     },
     periodLocked: false,
     sspParityEnabled: false,

@@ -1,9 +1,11 @@
-import { Fragment, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import type { Tab4TemplateDetail, Tab4TemplateSummary, Workflow } from "../../types";
+import { Fragment, useMemo, useRef, type ReactNode, type SyntheticEvent } from "react";
+import type { DspOrderAttributionChange, DspOrderAttributionPreview, DspOrderAttributionSnapshot, Tab4TemplateDetail, Tab4TemplateSummary, Workflow } from "../../types";
 import { ActionButton, DataStateBlock, Panel, TableContainer } from "../ui";
 import type { RowData } from "./shared";
 import { numValue } from "./shared";
 import { formatAmount } from "../../utils/format";
+import { DspOrderAttribution } from "./dspOrderAttribution";
+import { groupAttributionOrders } from "./dspOrderAttributionRules";
 
 type Tab4WorkspaceProps = {
   rows: RowData[];
@@ -21,6 +23,9 @@ type Tab4WorkspaceProps = {
   exportDeliverySnapshotToken: string;
   onReturnToPivotForDelivery: () => void;
   onRefreshFrame: () => Promise<void>;
+  orderAttribution?: DspOrderAttributionSnapshot;
+  onAttributionPreview: (changes: DspOrderAttributionChange[], reasonCode: string, reasonText: string) => Promise<{ ok: boolean; message: string; preview?: DspOrderAttributionPreview }>;
+  onAttributionConfirm: (changes: DspOrderAttributionChange[], reasonCode: string, reasonText: string) => Promise<{ ok: boolean; message: string }>;
 };
 
 type MatrixRowSpec = {
@@ -433,187 +438,112 @@ export function Tab4Workspace({
   templateDetail,
   workflow,
   busy,
-  mainTabLabel,
   onExport,
   deliveryReady,
-  deliveryReason,
   deliverySnapshotToken,
   deliveryRunId,
   previewContract,
   exportDeliverySnapshotToken,
-  onReturnToPivotForDelivery,
   onRefreshFrame,
+  orderAttribution,
+  onAttributionPreview,
+  onAttributionConfirm,
 }: Tab4WorkspaceProps) {
-  const [activePanel, setActivePanel] = useState<"summary" | "detail" | "tracking">("summary");
   const detailRefreshRequested = useRef(false);
-  const deliveryLocked = workflow === "dsp" && !deliveryReady;
-  const lockReasonText = deliveryReason === "rawdata_saved"
-    ? "偵測到 Rawdata 已重新儲存，請回樞紐重新確認後再交付。"
-    : deliveryReason === "period_mismatch"
-      ? "目前週期與上次交付週期不同，請先回樞紐按下「送最後資料到 Tab4」。"
-    : "尚未完成樞紐交付，請先回樞紐按下「送最後資料到 Tab4」。";
-
   const beiliuRows = buildBeiliuTracking(rows);
-  const workspaceTabs = [
-    { value: "summary", label: "mF投資量_總表" },
-    { value: "detail", label: "各經銷商明細" },
-    { value: "tracking", label: "北流進單追蹤" },
-  ] as const;
-
-  const activeTitle =
-    activePanel === "summary"
-      ? "mF投資量_總表"
-      : activePanel === "detail"
-        ? "各經銷商明細"
-        : "北流進單追蹤";
-  const activeSubtitle =
-    activePanel === "summary"
-      ? "DSP投資額 總計"
-      : activePanel === "detail"
-        ? "營銷處 DSP投資額 總計"
-        : "北流進單追蹤";
-  const activeTone = activePanel === "summary" ? "summary" : activePanel === "detail" ? "detail" : "tracking";
+  const attributionGroups = useMemo(
+    () => groupAttributionOrders(orderAttribution?.orders || []),
+    [orderAttribution?.orders],
+  );
+  const currentTotal = attributionGroups.reduce((total, group) => total + group.amount, 0);
+  const orderCount = orderAttribution?.orders.length || 0;
+  const adjustedCount = orderAttribution?.orders.filter((order) => order.manually_adjusted).length || 0;
+  const distributorRows: RowData[] = attributionGroups.map((group) => ({
+    經銷商: group.distributor,
+    訂單數: group.orders.length,
+    執行金額: group.amount,
+  }));
   const deliveryToken = deliverySnapshotToken.trim();
   const deliveryRun = deliveryRunId.trim();
   const snapshotMatchesExport = !exportDeliverySnapshotToken || !deliveryToken || exportDeliverySnapshotToken === deliveryToken;
-  const activeMeta =
-    activePanel === "summary"
-      ? [
-          { label: "模板可見區", value: "A1:AD15" },
-          { label: "資料來源", value: "canonical_raw mapped preview" },
-          { label: "欄位配置", value: "固定分項列 + 月份/年度成對欄位" },
-        ]
-      : activePanel === "detail"
-        ? [
-          { label: "區塊", value: "各經銷商明細（模板矩陣）" },
-          { label: "資料來源", value: "canonical_raw mapped preview" },
-          { label: "表格", value: "固定分區 + 月份/FR% + 年度欄位" },
-        ]
-        : [
-            { label: "區塊", value: "北流進單追蹤" },
-            { label: "資料來源", value: "訂單 / 素材" },
-            { label: "表格", value: "進單狀態" },
-          ];
 
-  useEffect(() => {
-    if (activePanel !== "detail") {
-      detailRefreshRequested.current = false;
-      return;
-    }
-    if (busy || templateDetail || detailRefreshRequested.current) {
+  function handleDetailToggle(event: SyntheticEvent<HTMLDetailsElement>) {
+    if (!event.currentTarget.open || busy || templateDetail || detailRefreshRequested.current) {
       return;
     }
     detailRefreshRequested.current = true;
     void onRefreshFrame();
-  }, [activePanel, busy, onRefreshFrame, templateDetail]);
-
-  const activeBody = activePanel === "summary" ? (
-    <>
-      <DataStateBlock loading={busy} empty={!busy && !templateSummary} />
-      {!busy && templateSummary ? (
-        <MfSummaryMatrixView templateSummary={templateSummary} />
-      ) : null}
-    </>
-  ) : activePanel === "detail" ? (
-    <div className="tab4-sheet-sections">
-      <section className="tab4-sheet-section">
-        <div className="tab4-sheet-section-head">各經銷商明細（模板骨架）</div>
-        <DataStateBlock loading={busy} empty={!busy && !templateDetail} />
-        {!busy && templateDetail ? <MfDetailMatrixView templateDetail={templateDetail} /> : null}
-      </section>
-    </div>
-  ) : (
-    <div className="tab4-sheet-sections">
-      <section className="tab4-sheet-section">
-        <div className="tab4-sheet-section-head">北流進單追蹤</div>
-        <DataStateBlock loading={busy} empty={!busy && beiliuRows.length === 0} />
-        {!busy && beiliuRows.length > 0 ? (
-          <TableContainer
-            className="tab4-matrix-table tab4-matrix-table-tracking"
-            columns={["日期時間", "訂單", "素材", "最終經銷商", "執行金額"]}
-            rows={beiliuRows}
-            columnFormatters={{ 執行金額: formatAmount }}
-          />
-        ) : (
-          !busy ? <div className="state-block empty">目前無北流關鍵字資料</div> : null
-        )}
-      </section>
-    </div>
-  );
+  }
 
   return (
-    <Panel title={`${workflow.toUpperCase()} Tab4 Workspace`} subtitle={`${mainTabLabel}：出貨 / 報表 / 定稿工作區`} full className="tab4-panel">
-      {deliveryLocked ? (
-        <>
-          <div className="state-block empty" data-testid="tab4-delivery-locked">
-            Tab4 尚未解鎖。{lockReasonText}
+    <Panel title={`${workflow.toUpperCase()} 週報工作台`} subtitle="看總額、修正整張訂單歸屬；沒有問題就直接匯出。" full className="tab4-panel dsp-weekly-workbench">
+      <section className="dsp-workbench-evidence" aria-label="查證資料">
+        <header className="dsp-workbench-evidence-head">
+          <div>
+            <h3>需要追查時再展開</h3>
+            <p>以下內容只用來確認金額來源，不是必經流程。</p>
           </div>
-          <div className="btn-row">
-            <ActionButton
-              label="回樞紐完成交付"
-              onClick={onReturnToPivotForDelivery}
-              disabled={busy}
-              variant="secondary"
-              testId="action-return-pivot"
-            />
-            <ActionButton
-              label="Export Tab4 Workbook"
-              onClick={() => undefined}
-              disabled
-              variant="secondary"
-              testId="action-export"
-            />
+          <div className="dsp-workbench-primary-action">
+            <span className={`badge badge-${deliveryReady ? "ok" : "busy"}`}>
+              {deliveryReady ? "報表可匯出" : "正在準備完整週資料"}
+            </span>
+            <ActionButton label="匯出 DSP 週報" onClick={onExport} disabled={busy || !deliveryReady} testId="action-export" />
           </div>
-        </>
-      ) : null}
-      {!deliveryLocked ? (
-        <>
-      <div className="workspace-note" data-testid="tab4-delivery-identity">
-        交付身份：{deliveryToken || "尚未產生"}{deliveryRun ? `（run: ${deliveryRun}）` : ""}
-        {previewContract ? `｜預覽契約：${previewContract.kind}` : ""}
-        {previewContract?.note ? `｜${previewContract.note}` : ""}
-      </div>
+        </header>
+        <details open>
+          <summary><span>查看聚合與報表總覽</span><strong>{templateSummary ? "已就緒" : "載入中"}</strong></summary>
+          <DataStateBlock loading={busy} empty={!busy && !templateSummary} />
+          {!busy && templateSummary ? <MfSummaryMatrixView templateSummary={templateSummary} /> : null}
+        </details>
+        <details onToggle={handleDetailToggle}>
+          <summary><span>查看各經銷商明細</span><strong>按需載入</strong></summary>
+          <DataStateBlock loading={busy} empty={!busy && !templateDetail} />
+          {!busy && templateDetail ? <MfDetailMatrixView templateDetail={templateDetail} /> : null}
+        </details>
+        <details>
+          <summary><span>查看北流進單追蹤</span><strong>{beiliuRows.length} 筆</strong></summary>
+          <DataStateBlock loading={busy} empty={!busy && beiliuRows.length === 0} />
+          {!busy && beiliuRows.length > 0 ? (
+            <TableContainer
+              className="tab4-matrix-table tab4-matrix-table-tracking"
+              columns={["日期時間", "訂單", "素材", "最終經銷商", "執行金額"]}
+              rows={beiliuRows}
+              columnFormatters={{ 執行金額: formatAmount }}
+            />
+          ) : null}
+        </details>
+        <details className="dsp-workbench-technical">
+          <summary><span>報表版本資訊</span><strong>{deliveryRun || "準備中"}</strong></summary>
+          <p>快照：{deliveryToken || "尚未產生"}</p>
+          {previewContract ? <p>預覽契約：{previewContract.kind}｜{previewContract.note}</p> : null}
+        </details>
+      </section>
+
+      <details className="dsp-workbench-summary" data-testid="dsp-workbench-summary">
+        <summary className="dsp-workbench-summary-toggle">
+          <div>
+            <span className="dsp-workbench-eyebrow">本週認列結果</span>
+            <strong>{formatAmount(currentTotal)}</strong>
+          </div>
+          <span className="dsp-workbench-summary-meta">
+            {orderCount} 張訂單｜{attributionGroups.length} 個歸屬｜{adjustedCount} 張人工修正
+          </span>
+        </summary>
+        <TableContainer
+          className="dsp-workbench-distributor-table"
+          columns={["經銷商", "訂單數", "執行金額"]}
+          rows={distributorRows}
+          columnFormatters={{ 執行金額: formatAmount }}
+        />
+      </details>
+
       {!snapshotMatchesExport ? (
         <div className="state-block warn" data-testid="tab4-delivery-mismatch">
-          上次 export 與目前 Tab4 交付身份不同，請回 Pivot 重新交付後再匯出。
+          本週資料或歸屬已更新，下一次匯出會使用最新結果。
         </div>
       ) : null}
-      <div className="tab-row" role="tablist" aria-label="Tab4 workspace tabs">
-        {workspaceTabs.map((tab) => (
-          <ActionButton
-            key={tab.value}
-            label={tab.label}
-            onClick={() => setActivePanel(tab.value)}
-            disabled={busy}
-            variant={activePanel === tab.value ? "primary" : "ghost"}
-            testId={`tab4-${tab.value}`}
-            role="tab"
-            ariaSelected={activePanel === tab.value}
-          />
-        ))}
-      </div>
-      <SheetFrame year="2026" title={activeTitle} subtitle={activeSubtitle} tone={activeTone} meta={activeMeta}>
-        <p className="workspace-note tab4-sheet-note">
-          {activePanel === "summary"
-            ? "固定映射模板可見區 A1:AD15"
-            : activePanel === "detail"
-              ? "經銷商與廣告形式明細"
-              : "關鍵字追蹤（訂單 / 素材含北流）"}
-        </p>
-        {activeBody}
-      </SheetFrame>
-      <div className="btn-row">
-        <ActionButton
-          label="Export Tab4 Workbook"
-          onClick={onExport}
-          disabled={busy}
-          variant="secondary"
-          testId="action-export"
-        />
-        <ActionButton label="Publish (Reserved)" onClick={() => undefined} disabled variant="ghost" testId="action-publish" />
-      </div>
-        </>
-      ) : null}
+
+      <DspOrderAttribution snapshot={orderAttribution} busy={busy} onPreview={onAttributionPreview} onConfirm={onAttributionConfirm} />
     </Panel>
   );
 }

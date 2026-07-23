@@ -14,6 +14,7 @@ import type {
   RuntimeFrameResult,
   RuntimeStatusResult,
   SspMediaDemandSlot,
+  DspOrderAttributionChange,
   SubTab,
   Workflow,
 } from "../types";
@@ -440,6 +441,12 @@ export function useRuntimeStore() {
         monthlyP4?: { month: string; inputs: Record<string, number> };
         monthlyP4Template?: { kind: "base" | "check"; filename: string; contentBase64: string };
         sspAdGroup?: { zoneGroupId: number; date: string };
+        dspOrderAttribution?: {
+          changes: DspOrderAttributionChange[];
+          reasonCode: string;
+          reasonText: string;
+          actorEmail?: string;
+        };
         route?: ActionRouteOverride;
         deferRefresh?: boolean;
       },
@@ -484,6 +491,12 @@ export function useRuntimeStore() {
         }
         if (action === "monthly_p4_close") {
           payload.month = overrides?.monthlyP4?.month || "";
+        }
+        if (action === "dsp_order_attribution_preview" || action === "dsp_order_attribution_confirm") {
+          payload.changes = overrides?.dspOrderAttribution?.changes || [];
+          payload.reason_code = overrides?.dspOrderAttribution?.reasonCode || "";
+          payload.reason_text = overrides?.dspOrderAttribution?.reasonText || "";
+          payload.actor_email = overrides?.dspOrderAttribution?.actorEmail || "";
         }
         const result = await postAction(state.ctx, payload);
         if (action === "sandbox_reset" && result.status === "ok") {
@@ -563,6 +576,12 @@ export function useRuntimeStore() {
         updates?: Array<Record<string, unknown>>;
         sspMediaSlots?: SspMediaDemandSlot[];
         monthlyP4?: { month: string; inputs: Record<string, number> };
+        dspOrderAttribution?: {
+          changes: DspOrderAttributionChange[];
+          reasonCode: string;
+          reasonText: string;
+          actorEmail?: string;
+        };
         route?: ActionRouteOverride;
         deferRefresh?: boolean;
       },

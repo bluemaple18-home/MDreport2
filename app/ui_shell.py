@@ -58,6 +58,7 @@ SANDBOX_MUTATING_ACTIONS = {
     "modify",
     "export",
     "tab4_delivery",
+    "dsp_order_attribution_confirm",
     "ssp_media_save",
     "monthly_p4_save",
     "monthly_p4_test_save",
@@ -799,8 +800,10 @@ def collect_workflow_frame(
         else:
             rows = repo.read_canonical_rows(ctx.workflow)
             columns = ["row_order", *repo.canonical_columns, "updated_at"]
+            if ctx.workflow == "dsp":
+                columns.extend(["系統最終經銷商", "人工歸屬修正", "歸屬狀態", "歸屬修正批次"])
             summary["field_names"] = list(repo.canonical_columns)
-            summary["manual_fields"] = list(repo.modify_allowed_columns)
+            summary["manual_fields"] = [] if ctx.workflow == "dsp" else list(repo.modify_allowed_columns)
         if ctx.workflow == "dsp":
             rows = _filter_rows_by_date_range(
                 rows,
@@ -862,6 +865,11 @@ def collect_workflow_frame(
             {"label": "rule_version", "value": ctx.rule_version},
         ]
         if ctx.workflow == "dsp":
+            if period_week_start and period_week_end:
+                summary["dsp_order_attribution"] = service.build_dsp_order_attribution_snapshot(
+                    week_start=period_week_start,
+                    week_end=period_week_end,
+                )
             with repo.connect() as conn:
                 # Tab4 解鎖狀態要跟最新 run_log 同步，供前端鎖定/解鎖顯示。
                 tab4_delivery_state = repo.get_tab4_delivery_state(conn, ctx.workflow)
@@ -1177,6 +1185,37 @@ def _dispatch_mutating_action(
         )
 
     service = _build_service(ctx.root, ctx.manifest_rel, ctx.runtime_env, db_path=ctx.db_path)
+    if action in {"dsp_order_attribution_preview", "dsp_order_attribution_confirm"}:
+        if workflow != "dsp" or main_tab != "dsp_tab4" or sub_tab != "overview":
+            raise ValueError("訂單歸屬修正只能從 DSP Tab4 overview 操作")
+        changes = payload.get("changes")
+        if not isinstance(changes, list):
+            raise ValueError("changes must be list")
+        request_week_start = str(payload.get("period_week_start") or payload.get("week_start") or "").strip()
+        request_week_end = str(payload.get("period_week_end") or payload.get("week_end") or "").strip()
+        actor_email = str(
+            payload.get("actor_email")
+            or payload.get("actorEmail")
+            or os.getenv("MDREP_OPERATOR_EMAIL")
+            or os.getenv("USER")
+            or "workspace-user"
+        ).strip()
+        common_args = {
+            "workflow": workflow,
+            "changes": changes,
+            "reason_code": str(payload.get("reason_code") or payload.get("reasonCode") or "").strip(),
+            "reason_text": str(payload.get("reason_text") or payload.get("reasonText") or "").strip(),
+            "actor_email": actor_email,
+            "week_start": request_week_start,
+            "week_end": request_week_end,
+        }
+        if action == "dsp_order_attribution_preview":
+            return service.preview_dsp_order_attribution(**common_args)
+        return service.confirm_dsp_order_attribution(
+            **common_args,
+            template_version=template_version,
+            rule_version=rule_version,
+        )
     if action == "ssp_media_save":
         slots = payload.get("ssp_media_slots")
         if not isinstance(slots, list):

@@ -37,7 +37,7 @@ function loadRestorePersistedState(nowIso = "2026-05-12T12:00:00"): {
     mainTab: string,
     current: { preset: string; weekStart: string; weekEnd: string; label: string },
   ) => { preset: string; weekStart: string; weekEnd: string; label: string };
-  shouldRefreshFrameForRoute: (route: { mainTab: string }) => boolean;
+  shouldRefreshFrameForRoute: (route: { mainTab: string; subTab?: string }) => boolean;
   shouldBootstrapFrameForRoute: (route: { mainTab: string }) => boolean;
   resolveTab4DeliveryReadiness: (
     delivery: {
@@ -141,7 +141,7 @@ function loadRestorePersistedState(nowIso = "2026-05-12T12:00:00"): {
       mainTab: string,
       current: { preset: string; weekStart: string; weekEnd: string; label: string },
     ) => { preset: string; weekStart: string; weekEnd: string; label: string },
-    shouldRefreshFrameForRoute: shouldRefreshFrameForRoute as (route: { mainTab: string }) => boolean,
+    shouldRefreshFrameForRoute: shouldRefreshFrameForRoute as (route: { mainTab: string; subTab?: string }) => boolean,
     shouldBootstrapFrameForRoute: shouldBootstrapFrameForRoute as (route: { mainTab: string }) => boolean,
     resolveTab4DeliveryReadiness: resolveTab4DeliveryReadiness as (
       delivery: {
@@ -273,16 +273,49 @@ test("persisted runtime state stays in session storage and clears verbose query 
   assert.equal((runtime.sandbox.sessionStorage as { getItem: (key: string) => string | null }).getItem(runtime.FRONTEND_SESSION_KEY) !== null, true);
 });
 
-test("dsp preset two_weeks_ago resolves to the previous full Monday-Sunday window", () => {
+test("dsp cutoff preset resolves from cutoff month day one through Sunday", () => {
   const restored = runtime.updatePeriodPreset(
     { preset: "last_week", weekStart: "2026-05-04", weekEnd: "2026-05-10", label: "2026-05-04 ~ 2026-05-10" },
     "two_weeks_ago",
   );
 
   assert.equal(restored.preset, "two_weeks_ago");
-  assert.equal(restored.weekStart, "2026-04-27");
+  assert.equal(restored.weekStart, "2026-05-01");
   assert.equal(restored.weekEnd, "2026-05-03");
-  assert.equal(restored.label, "2026-04-27 ~ 2026-05-03");
+  assert.equal(restored.label, "2026-05-01 ~ 2026-05-03");
+});
+
+test("dsp cross-month week only includes the cutoff Sunday's month", () => {
+  const boundaryRuntime = loadRestorePersistedState("2026-08-03T12:00:00");
+  const restored = boundaryRuntime.updatePeriodPreset(
+    { preset: "last_week", weekStart: "", weekEnd: "", label: "" },
+    "last_week",
+  );
+
+  assert.equal(restored.weekStart, "2026-08-01");
+  assert.equal(restored.weekEnd, "2026-08-02");
+});
+
+test("dsp keeps the previous month before the new month has a completed cutoff week", () => {
+  const boundaryRuntime = loadRestorePersistedState("2026-08-01T12:00:00");
+  const restored = boundaryRuntime.updatePeriodPreset(
+    { preset: "last_week", weekStart: "", weekEnd: "", label: "" },
+    "last_week",
+  );
+
+  assert.equal(restored.weekStart, "2026-07-01");
+  assert.equal(restored.weekEnd, "2026-07-26");
+});
+
+test("dsp cross-year week starts at January first when cutoff Sunday is in January", () => {
+  const boundaryRuntime = loadRestorePersistedState("2027-01-04T12:00:00");
+  const restored = boundaryRuntime.updatePeriodPreset(
+    { preset: "last_week", weekStart: "", weekEnd: "", label: "" },
+    "last_week",
+  );
+
+  assert.equal(restored.weekStart, "2027-01-01");
+  assert.equal(restored.weekEnd, "2027-01-03");
 });
 
 test("query dsp period keeps rawdata date filter on the selected week", () => {
@@ -298,6 +331,18 @@ test("query dsp period keeps rawdata date filter on the selected week", () => {
   const restored = runtime.restorePersistedState();
   assert.equal(restored.period.preset, "two_weeks_ago");
   assert.equal(restored.dspRawdataFilters.dateBucket, "two_weeks_ago");
+  assert.equal(restored.route.mainTab, "dsp_tab4");
+  assert.equal(restored.route.subTab, "overview");
+});
+
+test("dsp always opens the single weekly workbench even from a legacy route", () => {
+  installRuntimeGlobals("?workflow=dsp&main_tab=dsp_tab3&sub_tab=pivot");
+
+  const restored = runtime.restorePersistedState();
+
+  assert.equal(restored.route.workflow, "dsp");
+  assert.equal(restored.route.mainTab, "dsp_tab4");
+  assert.equal(restored.route.subTab, "overview");
 });
 
 test("ssp current_month ignores stale query window and resolves through yesterday", () => {
@@ -417,6 +462,8 @@ test("route frame refresh policy is centralized by main tab", () => {
   assert.equal(runtime.shouldRefreshFrameForRoute({ mainTab: "ssp_ad_group" }), true);
   assert.equal(runtime.shouldRefreshFrameForRoute({ mainTab: "dsp_tab4" }), true);
   assert.equal(runtime.shouldRefreshFrameForRoute({ mainTab: "dsp_tab3" }), false);
+  assert.equal(runtime.shouldRefreshFrameForRoute({ mainTab: "dsp_tab3", subTab: "rawdata" }), false);
+  assert.equal(runtime.shouldRefreshFrameForRoute({ mainTab: "dsp_tab3", subTab: "pivot" }), true);
 });
 
 test("route frame bootstrap skips SSP media demand dedicated API tab", () => {

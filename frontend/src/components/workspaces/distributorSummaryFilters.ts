@@ -24,7 +24,8 @@ export function getSummaryDistributor(row: RowData): string {
 }
 
 export function filterSummaryRows(rows: RowData[]): RowData[] {
-  return rows.filter((row) => !isExcludedSummaryDistributor(getSummaryDistributor(row)));
+  return rows.filter((row) => String(row["歸屬狀態"] ?? "") !== "excluded"
+    && !isExcludedSummaryDistributor(getSummaryDistributor(row)));
 }
 
 function numValue(value: unknown): number {
@@ -55,11 +56,12 @@ export function summarizeExcludedSummaryRows(rows: RowData[]): RowData[] {
   const summary = new Map<string, { reason: string; count: number; amount: number }>();
   for (const row of rows) {
     const distributor = getSummaryDistributor(row);
-    if (!isExcludedSummaryDistributor(distributor)) {
+    const manuallyExcluded = String(row["歸屬狀態"] ?? "") === "excluded";
+    if (!manuallyExcluded && !isExcludedSummaryDistributor(distributor)) {
       continue;
     }
     const current = summary.get(distributor) ?? {
-      reason: resolveExcludedSummaryReason(distributor),
+      reason: manuallyExcluded ? "人工排除" : resolveExcludedSummaryReason(distributor),
       count: 0,
       amount: 0,
     };

@@ -92,7 +92,7 @@ export function PivotWorkspace({ rows, columns, busy, workflow, recent, onSendTo
   const pivotColumns = pivotMatrix.columns;
   const pivotRows = pivotMatrix.rows;
   return (
-    <Panel title={`${workflow.toUpperCase()} 樞紐 Workspace`} subtitle="只讀核對，不作 state source" full testId="section-pivot">
+    <Panel title={`${workflow.toUpperCase()} 聚合確認`} subtitle="完整週期唯讀核對，不作資料來源" full testId="section-pivot">
       <details className="workspace-debug" open={false}>
         <summary>樞紐核對資訊</summary>
         <div className="status-bar">
@@ -144,7 +144,7 @@ export function PivotWorkspace({ rows, columns, busy, workflow, recent, onSendTo
       ) : null}
       <div className="btn-row">
         <ActionButton
-          label="送最後資料到 Tab4"
+          label="確認完整資料，進入歸屬修正"
           onClick={() => {
             void onSendToTab4();
           }}

@@ -1,0 +1,33 @@
+{
+  "target": "http://192.168.9.188:8510/?workflow=dsp&period_preset=last_week&data=data/mdrep.sqlite",
+  "listeners_registered_before_navigation": true,
+  "traceback": {
+    "status": "none_observed",
+    "details": "真實資料頁未顯示 traceback 或未處理例外。"
+  },
+  "console": {
+    "status": "passed",
+    "details": "navigation 前已註冊 console listener，核心路徑未收集到 error。"
+  },
+  "network": {
+    "status": "passed",
+    "details": "navigation 前已註冊 requestfailed 與 request listener；無 request failure，且 /api/action 次數為 0。"
+  },
+  "pageerror": {
+    "status": "none_observed",
+    "details": "navigation 前已註冊 pageerror listener，核心路徑沒有 pageerror。"
+  },
+  "user_path": {
+    "steps": [
+      "以 data/mdrep.sqlite 開啟 DSP 上週 2026-07-13～2026-07-19。",
+      "確認畫面顯示總額 1,095,262.59、187 張訂單、5 個歸屬與 5 列經銷商金額。",
+      "確認報表可匯出，但不點擊匯出、不修改歸屬，且 /api/action 次數為 0。",
+      "以桌機與手機 viewport 截取真實資料畫面並驗證無頁面水平溢出。"
+    ],
+    "outcome": "passed"
+  },
+  "screenshots": [
+    "single-workbench-real-data-desktop.png",
+    "single-workbench-real-data-mobile.png"
+  ]
+}

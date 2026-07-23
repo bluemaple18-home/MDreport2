@@ -1977,6 +1977,8 @@ class CanonicalService:
         }
 
         for row in rows:
+            if str(row.get("歸屬狀態") or "") == "excluded":
+                continue
             resolved = _resolve_year_month(row)
             if resolved is None:
                 continue
@@ -4159,6 +4161,272 @@ class CanonicalService:
             "login_user_id": int((((bundle.get("auth") or {}).get("user") or {}) if isinstance((bundle.get("auth") or {}).get("user"), dict) else {}).get("id") or 0),
             "login_email": str((((bundle.get("auth") or {}).get("user") or {}) if isinstance((bundle.get("auth") or {}).get("user"), dict) else {}).get("email") or ""),
             "source_name": settings.source_name,
+        }
+
+    def build_dsp_order_attribution_snapshot(
+        self,
+        *,
+        week_start: str,
+        week_end: str,
+    ) -> dict:
+        resolved_week_start, resolved_week_end = self._resolve_export_period(
+            week_start=week_start,
+            week_end=week_end,
+        )
+        with self.repo.connect() as conn:
+            rows = self.repo.read_canonical_rows_in_tx(conn, "dsp")
+            period_rows = self._filter_rows_by_period(
+                rows,
+                week_start=resolved_week_start,
+                week_end=resolved_week_end,
+            )
+            order_ids = sorted({str(row.get("訂單") or "").strip() for row in period_rows if str(row.get("訂單") or "").strip()})
+            history = self.repo.read_dsp_order_attribution_history_in_tx(conn, order_ids)
+
+        distributors = sorted(
+            {
+                str(row.get("系統最終經銷商") or row.get("最終經銷商") or "").strip()
+                for row in rows
+                if str(row.get("系統最終經銷商") or row.get("最終經銷商") or "").strip()
+                and str(row.get("系統最終經銷商") or row.get("最終經銷商") or "").strip() != "排除區"
+            }
+        )
+        all_amounts: dict[str, float] = {}
+        for row in rows:
+            order_id = str(row.get("訂單") or "").strip()
+            if order_id:
+                all_amounts[order_id] = all_amounts.get(order_id, 0.0) + _to_number(row.get("執行金額"))
+
+        grouped: dict[str, dict] = {}
+        for row in period_rows:
+            order_id = str(row.get("訂單") or "").strip()
+            if not order_id:
+                continue
+            item = grouped.setdefault(
+                order_id,
+                {
+                    "order_id": order_id,
+                    "system_distributor": str(row.get("系統最終經銷商") or row.get("經銷商") or ""),
+                    "final_distributor": str(row.get("最終經銷商") or row.get("經銷商") or ""),
+                    "status": str(row.get("歸屬狀態") or "system"),
+                    "manually_adjusted": bool(row.get("人工歸屬修正")),
+                    "current_week_amount": 0.0,
+                    "other_period_amount": 0.0,
+                    "row_count": 0,
+                },
+            )
+            item["current_week_amount"] += _to_number(row.get("執行金額"))
+            item["row_count"] += 1
+        for order_id, item in grouped.items():
+            item["other_period_amount"] = max(
+                0.0,
+                float(all_amounts.get(order_id, 0.0)) - float(item["current_week_amount"]),
+            )
+
+        return {
+            "week_start": resolved_week_start,
+            "week_end": resolved_week_end,
+            "orders": sorted(grouped.values(), key=lambda item: (str(item["final_distributor"]), str(item["order_id"]))),
+            "distributors": distributors,
+            "history": history,
+            "reason_options": [
+                {"value": "distributor_misclassified", "label": "經銷商歸屬判斷錯誤"},
+                {"value": "should_be_excluded", "label": "應排除但未排除"},
+                {"value": "should_not_be_excluded", "label": "不應排除"},
+                {"value": "other", "label": "其他"},
+            ],
+        }
+
+    def preview_dsp_order_attribution(
+        self,
+        *,
+        workflow: str,
+        changes: list[dict],
+        reason_code: str,
+        reason_text: str,
+        actor_email: str,
+        week_start: str,
+        week_end: str,
+    ) -> dict:
+        if workflow != "dsp":
+            raise ValueError("訂單歸屬修正只支援 dsp workflow")
+        resolved_week_start, resolved_week_end = self._resolve_export_period(
+            week_start=week_start,
+            week_end=week_end,
+        )
+        with self.repo.connect() as conn:
+            validated = self.repo.validate_dsp_order_attribution_changes_in_tx(
+                conn,
+                changes=changes,
+                reason_code=reason_code,
+                reason_text=reason_text,
+                actor_email=actor_email,
+            )
+            rows = self.repo.read_canonical_rows_in_tx(conn, "dsp")
+        period_rows = self._filter_rows_by_period(
+            rows,
+            week_start=resolved_week_start,
+            week_end=resolved_week_end,
+        )
+        current_rows_by_order: dict[str, list[dict]] = {}
+        all_rows_by_order: dict[str, list[dict]] = {}
+        for row in rows:
+            order_id = str(row.get("訂單") or "").strip()
+            if order_id:
+                all_rows_by_order.setdefault(order_id, []).append(row)
+        for row in period_rows:
+            order_id = str(row.get("訂單") or "").strip()
+            if order_id:
+                current_rows_by_order.setdefault(order_id, []).append(row)
+
+        impacts: dict[str, float] = {}
+        order_previews: list[dict] = []
+        for change in validated["changes"]:
+            order_id = str(change["order_id"])
+            current_order_rows = current_rows_by_order.get(order_id, [])
+            all_order_rows = all_rows_by_order.get(order_id, [])
+            representative = current_order_rows[0] if current_order_rows else all_order_rows[0]
+            source_distributor = (
+                "排除區"
+                if str(representative.get("歸屬狀態") or "") == "excluded"
+                else str(representative.get("最終經銷商") or representative.get("經銷商") or "")
+            )
+            target_type = str(change["target_type"])
+            if target_type == "excluded":
+                target_distributor = "排除區"
+            elif target_type == "system":
+                target_distributor = str(representative.get("系統最終經銷商") or representative.get("經銷商") or "")
+            else:
+                target_distributor = str(change["target_distributor"])
+            if source_distributor == target_distributor:
+                raise ValueError(f"訂單 {order_id} 的目標歸屬與目前相同")
+            current_amount = sum(_to_number(row.get("執行金額")) for row in current_order_rows)
+            all_amount = sum(_to_number(row.get("執行金額")) for row in all_order_rows)
+            impacts[source_distributor] = impacts.get(source_distributor, 0.0) - current_amount
+            impacts[target_distributor] = impacts.get(target_distributor, 0.0) + current_amount
+            order_previews.append(
+                {
+                    "order_id": order_id,
+                    "from_distributor": source_distributor,
+                    "to_distributor": target_distributor,
+                    "current_week_amount": current_amount,
+                    "other_period_amount": max(0.0, all_amount - current_amount),
+                }
+            )
+
+        total = sum(_to_number(row.get("執行金額")) for row in period_rows)
+        return {
+            "week_start": resolved_week_start,
+            "week_end": resolved_week_end,
+            "orders": order_previews,
+            "impacts": [
+                {"distributor": distributor, "delta": delta}
+                for distributor, delta in sorted(impacts.items())
+                if abs(delta) > 1e-9
+            ],
+            "current_week_total_before": total,
+            "current_week_total_after": total,
+            "reason_code": str(validated["reason_code"]),
+            "reason_text": str(validated["reason_text"]),
+        }
+
+    def confirm_dsp_order_attribution(
+        self,
+        *,
+        workflow: str,
+        changes: list[dict],
+        reason_code: str,
+        reason_text: str,
+        actor_email: str,
+        template_version: str,
+        rule_version: str,
+        week_start: str,
+        week_end: str,
+    ) -> dict:
+        preview = self.preview_dsp_order_attribution(
+            workflow=workflow,
+            changes=changes,
+            reason_code=reason_code,
+            reason_text=reason_text,
+            actor_email=actor_email,
+            week_start=week_start,
+            week_end=week_end,
+        )
+        resolved_week_start = str(preview["week_start"])
+        resolved_week_end = str(preview["week_end"])
+        with self.repo.connect() as conn:
+            self.repo.resolve_trace_binding(conn, workflow, template_version, rule_version)
+            delivery_state = self.repo.assert_tab4_delivery_ready(conn, workflow)
+            if (
+                str(delivery_state.get("delivery_week_start") or "") != resolved_week_start
+                or str(delivery_state.get("delivery_week_end") or "") != resolved_week_end
+            ):
+                raise PermissionError("Tab4 交付週期與訂單歸屬修正週期不同")
+            write_result = self.repo.append_dsp_order_attribution_batch_in_tx(
+                conn,
+                changes=changes,
+                reason_code=reason_code,
+                reason_text=reason_text,
+                actor_email=actor_email,
+            )
+            rows = self.repo.read_canonical_rows_in_tx(conn, workflow)
+            trace = self.repo.build_trace_meta(conn, workflow, template_version, rule_version)
+            attribution_run_id = self.repo.insert_run_log(
+                conn,
+                run_type="dsp_order_attribution_confirm",
+                workflow=workflow,
+                status="ok",
+                trace=trace,
+                detail={
+                    "batch_id": str(write_result["batch_id"]),
+                    "changed_count": int(write_result["changed_count"]),
+                    "week_start": resolved_week_start,
+                    "week_end": resolved_week_end,
+                    "preview": preview,
+                },
+            )
+            self.repo.append_audit_event(
+                conn,
+                event_type="dsp_order_attribution_confirm",
+                scope="service",
+                status="ok",
+                payload={
+                    "workflow": workflow,
+                    "run_id": attribution_run_id,
+                    "batch_id": str(write_result["batch_id"]),
+                    "changed_count": int(write_result["changed_count"]),
+                    "actor_email": actor_email,
+                    "reason_code": reason_code,
+                    "reason_text": reason_text,
+                    "week_start": resolved_week_start,
+                    "week_end": resolved_week_end,
+                },
+            )
+            delivery_run_id = self.repo.insert_run_log(
+                conn,
+                run_type="tab4_delivery",
+                workflow=workflow,
+                status="ok",
+                trace=trace,
+                detail={
+                    "source": "order_attribution_confirm",
+                    "main_tab": "dsp_tab4",
+                    "sub_tab": "overview",
+                    "row_count": len(rows),
+                    "delivery_snapshot_token": trace.canonical_token,
+                    "delivery_source_db_hash": trace.source_db_hash,
+                    "week_start": resolved_week_start,
+                    "week_end": resolved_week_end,
+                },
+            )
+            state = self.repo.get_tab4_delivery_state(conn, workflow)
+        return {
+            **write_result,
+            "run_id": attribution_run_id,
+            "delivery_run_id": delivery_run_id,
+            "delivery_ready": bool(state.get("ready")),
+            "delivery_snapshot_token": str(state.get("delivery_snapshot_token") or ""),
+            "preview": preview,
         }
 
     def mark_tab4_delivery(

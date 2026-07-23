@@ -53,6 +53,9 @@ export const ACCEPTANCE_SELECTORS = {
   mainTabSspAdGroup: "main-tab-ssp-ad-group",
   mainTabMonthlyP4: "main-tab-monthly-p4",
   mainTabMonthlyCharts: "main-tab-monthly-charts",
+  dspStepDataReview: "dsp-step-data-review",
+  dspStepAggregation: "dsp-step-aggregation",
+  dspStepAttribution: "dsp-step-attribution",
   subTabs: "sub-tabs",
   subTabOverview: "sub-tab-overview",
   subTabRawdata: "sub-tab-rawdata",
@@ -123,8 +126,9 @@ export function normalizePeriodPresetAlias(preset: PeriodPreset): PeriodPreset {
   return PERIOD_PRESET_ALIASES[preset] || preset;
 }
 
-export function shouldRefreshFrameForRoute(route: Pick<RouteState, "mainTab">): boolean {
-  return PERIOD_AWARE_FRAME_TABS.has(route.mainTab);
+export function shouldRefreshFrameForRoute(route: Pick<RouteState, "mainTab"> & Partial<Pick<RouteState, "subTab">>): boolean {
+  return PERIOD_AWARE_FRAME_TABS.has(route.mainTab)
+    || (route.mainTab === "dsp_tab3" && route.subTab === "pivot");
 }
 
 export function shouldBootstrapFrameForRoute(route: Pick<RouteState, "mainTab">): boolean {
@@ -189,8 +193,8 @@ function parseRuntimeEnv(raw: string | null): RuntimeContext["env"] | null {
 
 export const defaultRouteState: RouteState = {
   workflow: "dsp",
-  mainTab: "dsp_tab3",
-  subTab: "rawdata",
+  mainTab: "dsp_tab4",
+  subTab: "overview",
 };
 
 export const defaultDirtyState: DirtyState = {
@@ -216,8 +220,13 @@ function toDateIso(value: Date): string {
   return `${yyyy}-${mm}-${dd}`;
 }
 
-function thisWeekRange(): { weekStart: string; weekEnd: string } {
-  const now = new Date();
+function fromDateIso(value: string): Date {
+  const [year, month, day] = value.split("-").map(Number);
+  return new Date(year, month - 1, day);
+}
+
+function thisWeekRange(reference: Date = new Date()): { weekStart: string; weekEnd: string } {
+  const now = new Date(reference);
   const day = now.getDay();
   const mondayOffset = day === 0 ? -6 : 1 - day;
   const start = new Date(now);
@@ -231,14 +240,27 @@ function thisWeekRange(): { weekStart: string; weekEnd: string } {
 }
 
 function lastWeekRange(): { weekStart: string; weekEnd: string } {
-  return weekRangeByOffset(1);
+  return resolveDspCumulativePeriod();
 }
 
-function weekRangeByOffset(weeksAgo: number): { weekStart: string; weekEnd: string } {
-  const current = thisWeekRange();
-  const start = new Date(current.weekStart);
+export function resolveDspCumulativePeriod(
+  reference: Date = new Date(),
+  weeksAgo: number = 1,
+): { weekStart: string; weekEnd: string } {
+  const cutoffWeek = weekRangeByOffset(weeksAgo, reference);
+  const end = fromDateIso(cutoffWeek.weekEnd);
+  const start = new Date(end.getFullYear(), end.getMonth(), 1);
+  return {
+    weekStart: toDateIso(start),
+    weekEnd: cutoffWeek.weekEnd,
+  };
+}
+
+function weekRangeByOffset(weeksAgo: number, reference: Date = new Date()): { weekStart: string; weekEnd: string } {
+  const current = thisWeekRange(reference);
+  const start = fromDateIso(current.weekStart);
   start.setDate(start.getDate() - weeksAgo * 7);
-  const end = new Date(current.weekEnd);
+  const end = fromDateIso(current.weekEnd);
   end.setDate(end.getDate() - weeksAgo * 7);
   return {
     weekStart: toDateIso(start),
@@ -403,7 +425,7 @@ function applyPreset(preset: PeriodPreset, fallback: PeriodState): PeriodState {
   };
   const range = preset === "current_week"
     ? thisWeekRange()
-    : weekRangeByOffset(dspWeekOffsets[preset] || 1);
+    : resolveDspCumulativePeriod(new Date(), dspWeekOffsets[preset] || 1);
   return {
     preset: normalizedPreset,
     weekStart: range.weekStart,
@@ -441,8 +463,8 @@ export function getMainTabOptions(workflow: Workflow): Array<{ value: MainTab; l
     ];
   }
   return [
-    { value: "dsp_tab3", label: "Tab3 資料層" },
-    { value: "dsp_tab4", label: "Tab4 報表層" },
+    { value: "dsp_tab3", label: "資料核對" },
+    { value: "dsp_tab4", label: "歸屬修正與匯出" },
   ];
 }
 
@@ -462,8 +484,13 @@ export function getSubTabOptions(mainTab: MainTab): Array<{ value: SubTab; label
   }
   if (mainTab === "dsp_tab4") {
     return [
-      { value: "overview", label: "Overview" },
-      { value: "result", label: "Result" },
+      { value: "overview", label: "歸屬與報表" },
+    ];
+  }
+  if (mainTab === "dsp_tab3") {
+    return [
+      { value: "rawdata", label: "1 資料核對" },
+      { value: "pivot", label: "2 聚合確認" },
     ];
   }
   return [
@@ -478,7 +505,7 @@ export function defaultMainTabByWorkflow(workflow: Workflow): MainTab {
   if (workflow === "monthly") {
     return "monthly_charts";
   }
-  return workflow === "ssp" ? "ssp_anomaly" : "dsp_tab3";
+  return workflow === "ssp" ? "ssp_anomaly" : "dsp_tab4";
 }
 
 export function isMainTabForWorkflow(workflow: Workflow, mainTab: MainTab): boolean {
@@ -533,7 +560,10 @@ export function restorePersistedState(): PersistedState {
   const restoredSubTab = parseSubTab(params.get(QUERY_KEYS.subTab))
     || parseSubTab(sessionParsed.route?.subTab || null)
     || defaultRouteState.subTab;
-  const subTab = normalizeSubTabByMainTab(mainTab, restoredSubTab);
+  if (workflow === "dsp") {
+    mainTab = "dsp_tab4";
+  }
+  const subTab = workflow === "dsp" ? "overview" : normalizeSubTabByMainTab(mainTab, restoredSubTab);
   const queryPeriodPreset = parsePeriodPreset(params.get(QUERY_KEYS.periodPreset));
   const sessionPeriodPreset = workflow === "ssp" && !queryPeriodPreset
     ? null
