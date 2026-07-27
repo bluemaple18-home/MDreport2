@@ -380,7 +380,7 @@ def classify_dsp_row(row: Mapping[str, Any], rules: dict[str, Any] | None = None
     elif dooh_hit:
         dist_level_c = "DOOH"
         dist_level_d = "DOOH外部"
-        final_distributor = "DOOH外部"
+        final_distributor = "外部經銷商" if is_non_internal else canonical_distributor
         hit_distributor = "dooh_external"
         source_distributor = "rule"
     elif is_non_internal:

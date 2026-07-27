@@ -6,6 +6,7 @@ import { numValue } from "./shared";
 import { formatAmount } from "../../utils/format";
 import { DspOrderAttribution } from "./dspOrderAttribution";
 import { groupAttributionOrders } from "./dspOrderAttributionRules";
+import { matchesDoohCategory } from "./tab4CategoryRules";
 
 type Tab4WorkspaceProps = {
   rows: RowData[];
@@ -178,7 +179,7 @@ const SUMMARY_ROW_SPECS: MatrixRowSpec[] = [
     levelB: "DOOH外部",
     levelC: "影音",
     levelD: "前線媒體/presco",
-    matcher: (row) => pickCategory(row, ["分類層級B", "最終經銷商", "經銷商"]) === "DOOH外部",
+    matcher: (row) => matchesDoohCategory(row, "DOOH外部"),
   },
   {
     id: "r14",
@@ -186,7 +187,7 @@ const SUMMARY_ROW_SPECS: MatrixRowSpec[] = [
     levelB: "DOOH北流",
     levelC: "影音",
     levelD: "北流",
-    matcher: (row) => pickCategory(row, ["分類層級B", "最終經銷商", "經銷商"]) === "DOOH北流",
+    matcher: (row) => matchesDoohCategory(row, "DOOH北流"),
   },
   {
     id: "r15",

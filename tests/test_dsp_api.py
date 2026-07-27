@@ -291,6 +291,63 @@ class DspApiTests(unittest.TestCase):
         self.assertEqual(rows[1]["最終廣告形式"], "DOOH北流")
         self.assertEqual(rows[1]["規則命中_廣告形式"], "table:material:231")
 
+    def test_dooh_external_is_media_category_without_overwriting_distributor_identity(self) -> None:
+        rows = normalize_dsp_report_rows(
+            [
+                {
+                    "data_time": "2026-07-01",
+                    "distributor_id": "[台灣]域動行銷股份有限公司",
+                    "campaign_id": "(42873)委刊編號_Kirin_全家DOOH_7/1-7/31_ $61,200(成本)",
+                    "creative_id": "(320204)全家DOOH_0603",
+                    "size_id": "16:9 影音廣告",
+                    "content_type": "影音廣告",
+                    "campaign_mu": 2021.4,
+                    "distributor_mu": 2021.4,
+                    "advertiser_mu": 2021.4,
+                },
+                {
+                    "data_time": "2026-07-01",
+                    "distributor_id": "外部經銷商A",
+                    "campaign_id": "(42874)全家DOOH",
+                    "creative_id": "(320205)全家DOOH",
+                    "size_id": "16:9 影音廣告",
+                    "content_type": "影音廣告",
+                    "campaign_mu": 100,
+                    "distributor_mu": 100,
+                    "advertiser_mu": 100,
+                },
+                {
+                    "data_time": "2026-07-01",
+                    "distributor_id": "域動行銷-MD",
+                    "campaign_id": "(42875)Appier DOOH",
+                    "creative_id": "(320206)DOOH",
+                    "size_id": "300x250",
+                    "content_type": "HTML/JS",
+                    "campaign_mu": 100,
+                    "distributor_mu": 100,
+                    "advertiser_mu": 100,
+                },
+            ],
+            source_name="dsp3_api",
+        )
+
+        self.assertEqual(rows[0]["最終經銷商"], "[台灣]域動行銷股份有限公司")
+        self.assertEqual(rows[0]["分類層級B"], "內部經銷商")
+        self.assertEqual(rows[0]["分類層級C"], "DOOH")
+        self.assertEqual(rows[0]["分類層級D"], "DOOH外部")
+        self.assertEqual(rows[0]["規則命中_經銷商"], "dooh_external")
+
+        self.assertEqual(rows[1]["最終經銷商"], "外部經銷商")
+        self.assertEqual(rows[1]["分類層級B"], "外部經銷商")
+        self.assertEqual(rows[1]["分類層級C"], "DOOH")
+        self.assertEqual(rows[1]["分類層級D"], "DOOH外部")
+
+        self.assertEqual(rows[2]["最終經銷商"], "HB串接")
+        self.assertEqual(rows[2]["分類層級B"], "HB串接")
+        self.assertEqual(rows[2]["分類層級C"], "MD")
+        self.assertEqual(rows[2]["分類層級D"], "appier")
+        self.assertEqual(rows[2]["規則命中_經銷商"], "hb_vendor")
+
     def test_playart_stays_external_promotion_even_when_live_keyword_matches(self) -> None:
         rows = normalize_dsp_report_rows(
             [
