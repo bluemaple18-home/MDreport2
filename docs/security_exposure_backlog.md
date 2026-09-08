@@ -1,7 +1,8 @@
 # MDreport2 Security / Exposure Backlog
 
-更新：2026-09-08
+更新：2026-09-09
 狀態：`ACTIVE / SECURITY HARDENING`
+定位：本檔為 MDreport2 目前最新的 security backlog；本 repo 未另有正式 backlog authority，因此後續安全修補卡以本檔為入口，工程 handoff 仍依 `.work/current/` 既有流程。
 用途：記錄 public repo 與 runtime UI shell 的安全邊界缺口。僅記錄修補目標與驗收條件；不公開 exploit payload、真實帳密、production endpoint、private token 或可直接濫用的操作步驟。
 
 ## P0 — Local admin boundary
